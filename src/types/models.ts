@@ -1,6 +1,7 @@
 export type ExerciseCategory =
   | 'pullup'
   | 'barbell'
+  | 'smith'
   | 'dumbbell'
   | 'dumbbell_single'
   | 'bodyweight'

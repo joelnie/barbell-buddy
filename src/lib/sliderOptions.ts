@@ -55,6 +55,8 @@ export const CUSTOM_BARBELL_RAW_WEIGHT_OPTIONS: readonly number[] = generateLine
   2.5,
 );
 
+export const SMITH_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(0, 140, 2.5);
+
 export const MACHINE_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(2.5, 120, 2.5);
 
 export function getRepsSliderStops(): SliderStop[] {
@@ -83,6 +85,10 @@ export function getRawWeightOptionsForExercise(exercise: Exercise): readonly Raw
 
   if (exercise.category === 'bodyweight') {
     return ['Bodyweight'];
+  }
+
+  if (exercise.category === 'smith') {
+    return SMITH_RAW_WEIGHT_OPTIONS;
   }
 
   if (isBenchPressExercise(exercise)) {
@@ -204,7 +210,7 @@ function findNearestNumericStopIndex(stops: readonly SliderStop[], targetKg: num
 
 export function resolveInitialRepsIndex(exercise: Exercise, lastSet?: WorkoutSet): number {
   const defaultReps =
-    exercise.category === 'pullup'
+    exercise.category === 'pullup' || exercise.category === 'smith'
       ? 8
       : exercise.category === 'barbell'
         ? 6
@@ -251,6 +257,8 @@ export function resolveInitialWeightIndex(
     defaultKg = 18;
   } else if (exercise.category === 'dumbbell_single') {
     defaultKg = 10;
+  } else if (exercise.category === 'smith') {
+    defaultKg = 20;
   } else if (exercise.category === 'machine') {
     defaultKg = 35;
   } else if (isDeadliftExercise(exercise)) {
