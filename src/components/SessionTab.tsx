@@ -17,6 +17,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { formatLocalDate, isSessionActiveAt } from '../lib/dates';
 import {
+  EXERCISE_GROUP_OPTIONS,
   findDefaultSessionExercise,
   formatHeroPhrase,
   isInclineDumbbellBenchExercise,
@@ -37,6 +38,7 @@ import {
 } from '../lib/sliderOptions';
 import type {
   ExerciseCategory,
+  ExerciseGroup,
   PullupMode,
   WorkoutSet,
 } from '../types/models';
@@ -66,6 +68,7 @@ export function SessionTab() {
   const [showQuickAddExercise, setShowQuickAddExercise] = useState(false);
   const [newExerciseName, setNewExerciseName] = useState('');
   const [newExerciseCategory, setNewExerciseCategory] = useState<ExerciseCategory>('barbell');
+  const [newExerciseBodyGroup, setNewExerciseBodyGroup] = useState<ExerciseGroup | ''>('');
 
   // Late-joiner "+ Lifter" picker
   const [showAddParticipant, setShowAddParticipant] = useState(false);
@@ -154,14 +157,43 @@ export function SessionTab() {
     [snapshot.exercises],
   );
 
+  const defaultSessionExercise = useMemo(
+    () => findDefaultSessionExercise(sortedExercises),
+    [sortedExercises],
+  );
+
+  const selectedBodyGroup: ExerciseGroup = useMemo(() => {
+    if (hasDraftForActiveSession) {
+      if (sessionDraft.bodyGroup) {
+        return sessionDraft.bodyGroup;
+      }
+      if (sessionDraft.exerciseId) {
+        const found = sortedExercises.find((e) => e.id === sessionDraft.exerciseId);
+        if (found) return found.bodyGroup;
+      }
+    }
+    return defaultSessionExercise?.bodyGroup ?? 'upper';
+  }, [
+    hasDraftForActiveSession,
+    sessionDraft.bodyGroup,
+    sessionDraft.exerciseId,
+    sortedExercises,
+    defaultSessionExercise,
+  ]);
+
+  const exercisesInSelectedGroup = useMemo(
+    () => sortedExercises.filter((e) => e.bodyGroup === selectedBodyGroup),
+    [sortedExercises, selectedBodyGroup],
+  );
+
   const selectedExercise = useMemo(() => {
-    if (sortedExercises.length === 0) return undefined;
+    if (exercisesInSelectedGroup.length === 0) return undefined;
     if (hasDraftForActiveSession && sessionDraft.exerciseId) {
-      const found = sortedExercises.find((e) => e.id === sessionDraft.exerciseId);
+      const found = exercisesInSelectedGroup.find((e) => e.id === sessionDraft.exerciseId);
       if (found) return found;
     }
-    return findDefaultSessionExercise(sortedExercises);
-  }, [sortedExercises, hasDraftForActiveSession, sessionDraft.exerciseId]);
+    return findDefaultSessionExercise(exercisesInSelectedGroup);
+  }, [exercisesInSelectedGroup, hasDraftForActiveSession, sessionDraft.exerciseId]);
 
   const repsStops = useMemo(() => getRepsSliderStops(), []);
 
@@ -214,6 +246,7 @@ export function SessionTab() {
       setSessionDraft({
         sessionId: targetSessionId,
         lifterId: effectiveLifterId,
+        bodyGroup: selectedExercise.bodyGroup,
         exerciseId: selectedExercise.id,
         repsIndex: defaultRepsIndex,
         weightIndex: defaultWeightIndex,
@@ -304,11 +337,26 @@ export function SessionTab() {
     }));
   };
 
-  const handleSelectExercise = (exerciseId: string) => {
+  const handleSelectBodyGroup = (group: ExerciseGroup) => {
     if (!activeSessionForMainUser) return;
+    const groupExercises = sortedExercises.filter((e) => e.bodyGroup === group);
+    const nextExercise = findDefaultSessionExercise(groupExercises);
     setSessionDraft((prev) => ({
       ...prev,
       sessionId: activeSessionForMainUser.id,
+      bodyGroup: group,
+      exerciseId: nextExercise?.id ?? '',
+      customized: false,
+    }));
+  };
+
+  const handleSelectExercise = (exerciseId: string) => {
+    if (!activeSessionForMainUser) return;
+    const found = sortedExercises.find((e) => e.id === exerciseId);
+    setSessionDraft((prev) => ({
+      ...prev,
+      sessionId: activeSessionForMainUser.id,
+      bodyGroup: found?.bodyGroup ?? prev.bodyGroup,
       exerciseId,
       customized: false,
     }));
@@ -318,6 +366,7 @@ export function SessionTab() {
     setSessionDraft({
       sessionId: activeSessionForMainUser?.id ?? null,
       lifterId: effectiveLifterId,
+      bodyGroup: selectedBodyGroup,
       exerciseId: selectedExercise?.id ?? '',
       repsIndex: nextRepsIndex,
       weightIndex,
@@ -330,6 +379,7 @@ export function SessionTab() {
     setSessionDraft({
       sessionId: activeSessionForMainUser?.id ?? null,
       lifterId: effectiveLifterId,
+      bodyGroup: selectedBodyGroup,
       exerciseId: selectedExercise?.id ?? '',
       repsIndex,
       weightIndex: nextWeightIndex,
@@ -432,13 +482,27 @@ export function SessionTab() {
   const handleQuickCreateExercise = async (e: FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    if (!newExerciseBodyGroup) {
+      setFormError('Valitse liikkeen ryhmä (Yläkroppa, Alakroppa tai Keskikroppa).');
+      return;
+    }
     try {
       const created = await store.addExercise({
         name: newExerciseName,
         category: newExerciseCategory,
+        bodyGroup: newExerciseBodyGroup,
       });
-      handleSelectExercise(created.id);
+      if (activeSessionForMainUser) {
+        setSessionDraft((prev) => ({
+          ...prev,
+          sessionId: activeSessionForMainUser.id,
+          bodyGroup: created.bodyGroup,
+          exerciseId: created.id,
+          customized: false,
+        }));
+      }
       setNewExerciseName('');
+      setNewExerciseBodyGroup('');
       setShowQuickAddExercise(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Liikkeen lisääminen epäonnistui.');
@@ -840,9 +904,9 @@ export function SessionTab() {
             </div>
           </div>
 
-          {/* Exercise Picker */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
+          {/* Exercise Picker (2-step: Body Group -> Exercise) */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
               <label
                 htmlFor="session-exercise-select"
                 className="text-xs font-bold uppercase tracking-wider"
@@ -852,7 +916,10 @@ export function SessionTab() {
               </label>
               <button
                 type="button"
-                onClick={() => setShowQuickAddExercise((v) => !v)}
+                onClick={() => {
+                  setShowQuickAddExercise((v) => !v);
+                  setNewExerciseBodyGroup('');
+                }}
                 className="text-xs font-bold"
                 style={{ color: 'var(--accent-text)' }}
               >
@@ -860,18 +927,46 @@ export function SessionTab() {
               </button>
             </div>
 
+            <div
+              className="grid grid-cols-3 gap-1.5"
+              role="group"
+              aria-label="Liikeryhmä"
+            >
+              {EXERCISE_GROUP_OPTIONS.map((group) => {
+                const isSelected = selectedBodyGroup === group.id;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectBodyGroup(group.id)}
+                    className={`rounded-xl py-2 text-xs font-bold transition ${
+                      isSelected ? 'bb-pill-active' : 'bb-pill-idle'
+                    }`}
+                  >
+                    {group.label}
+                  </button>
+                );
+              })}
+            </div>
+
             <select
               id="session-exercise-select"
               aria-label="Liike"
               value={selectedExercise?.id ?? ''}
+              disabled={exercisesInSelectedGroup.length === 0}
               onChange={(e) => handleSelectExercise(e.target.value)}
-              className="bb-input w-full px-3.5 py-2.5 text-sm font-bold"
+              className="bb-input w-full px-3.5 py-2.5 text-sm font-bold disabled:opacity-60"
             >
-              {sortedExercises.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name}
-                </option>
-              ))}
+              {exercisesInSelectedGroup.length === 0 ? (
+                <option value="">Ei liikkeitä tässä ryhmässä</option>
+              ) : (
+                exercisesInSelectedGroup.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
+                ))
+              )}
             </select>
           </div>
 
@@ -902,9 +997,39 @@ export function SessionTab() {
                   <option value="pullup">Leuanveto (Kuminauha / KP / +kg)</option>
                 </select>
               </div>
+              <div>
+                <span
+                  className="mb-1.5 block text-xs font-bold"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  Mihin ryhmään liike kuuluu?
+                </span>
+                <div
+                  className="grid grid-cols-3 gap-1.5"
+                  role="group"
+                  aria-label="Uuden liikkeen ryhmä"
+                >
+                  {EXERCISE_GROUP_OPTIONS.map((group) => {
+                    const active = newExerciseBodyGroup === group.id;
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setNewExerciseBodyGroup(group.id)}
+                        className={`rounded-xl py-2 text-xs font-bold transition ${
+                          active ? 'bb-pill-active' : 'bb-pill-idle'
+                        }`}
+                      >
+                        {group.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <button
                 type="button"
-                disabled={!newExerciseName.trim()}
+                disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
                 onClick={handleQuickCreateExercise}
                 className="bb-btn-primary w-full py-2 text-xs"
               >
@@ -955,7 +1080,11 @@ export function SessionTab() {
             </p>
           )}
 
-          <button type="submit" className="bb-btn-primary flex w-full items-center justify-center gap-2 py-3.5 text-sm">
+          <button
+            type="submit"
+            disabled={!selectedExercise}
+            className="bb-btn-primary flex w-full items-center justify-center gap-2 py-3.5 text-sm"
+          >
             <Plus className="h-4 w-4" />
             <span>
               Lisää sarja ({lifterMap.get(effectiveLifterId)?.name ?? 'Treenaaja'})

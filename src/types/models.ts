@@ -6,6 +6,8 @@ export type ExerciseCategory =
   | 'bodyweight'
   | 'machine';
 
+export type ExerciseGroup = 'upper' | 'lower' | 'core';
+
 export type PullupMode = 'assisted' | 'bodyweight' | 'weighted';
 
 export type SessionStatus = 'active' | 'completed';
@@ -34,6 +36,7 @@ export interface Exercise {
   id: string;
   name: string;
   category: ExerciseCategory;
+  bodyGroup: ExerciseGroup;
   isBuiltin: boolean;
   sortOrder: number;
   createdAt: string;
@@ -116,7 +119,11 @@ export interface DataStore {
   deleteSet(setId: string): Promise<void>;
   addLifter(input: { name: string; avatarColor: string }): Promise<Lifter>;
   deleteLifter(targetLifterId: string, actingLifterId: string): Promise<void>;
-  addExercise(input: { name: string; category: ExerciseCategory }): Promise<Exercise>;
+  addExercise(input: {
+    name: string;
+    category: ExerciseCategory;
+    bodyGroup?: ExerciseGroup;
+  }): Promise<Exercise>;
   renameExercise(
     targetExerciseId: string,
     newName: string,

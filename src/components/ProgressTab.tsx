@@ -1,22 +1,29 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, ChevronDown, ChevronUp, Info, TrendingUp } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { isBenchPressExercise, sortExercisesAlphabetically } from '../lib/finnish';
+import {
+  EXERCISE_GROUP_OPTIONS,
+  getExerciseGroupLabel,
+  isBenchPressExercise,
+  sortExercisesAlphabetically,
+} from '../lib/finnish';
 import {
   computeProgressionByLifter,
   formatWeightNumber,
   type WeightedProgressMetric,
 } from '../lib/metrics';
-import type { PullupMode } from '../types/models';
+import type { ExerciseGroup, PullupMode } from '../types/models';
 
 export function ProgressTab() {
   const { snapshot } = useApp();
 
+  const [selectedBodyGroup, setSelectedBodyGroup] = useState<ExerciseGroup>('upper');
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('');
   const [pullupMode, setPullupMode] = useState<PullupMode>('bodyweight');
   const [weightedMetric, setWeightedMetric] = useState<WeightedProgressMetric>('topWeight');
   const [showOneRmInfo, setShowOneRmInfo] = useState<boolean>(false);
   const [visibleLifterIds, setVisibleLifterIds] = useState<string[]>([]);
+  const [hasInitializedGroup, setHasInitializedGroup] = useState<boolean>(false);
 
   const sortedExercises = useMemo(
     () => sortExercisesAlphabetically(snapshot.exercises),
@@ -24,12 +31,29 @@ export function ProgressTab() {
   );
 
   useEffect(() => {
-    if (sortedExercises.length === 0) return;
-    if (!selectedExerciseId || !sortedExercises.some((e) => e.id === selectedExerciseId)) {
-      const bench = sortedExercises.find((e) => isBenchPressExercise(e));
-      setSelectedExerciseId((bench ?? sortedExercises[0]).id);
+    if (sortedExercises.length === 0 || hasInitializedGroup) return;
+    const bench = sortedExercises.find((e) => isBenchPressExercise(e)) ?? sortedExercises[0];
+    setSelectedBodyGroup(bench.bodyGroup);
+    setSelectedExerciseId(bench.id);
+    setHasInitializedGroup(true);
+  }, [sortedExercises, hasInitializedGroup]);
+
+  const exercisesInSelectedGroup = useMemo(
+    () => sortedExercises.filter((e) => e.bodyGroup === selectedBodyGroup),
+    [sortedExercises, selectedBodyGroup],
+  );
+
+  useEffect(() => {
+    if (!hasInitializedGroup) return;
+    if (exercisesInSelectedGroup.length === 0) {
+      if (selectedExerciseId !== '') setSelectedExerciseId('');
+      return;
     }
-  }, [sortedExercises, selectedExerciseId]);
+    if (!exercisesInSelectedGroup.some((e) => e.id === selectedExerciseId)) {
+      const bench = exercisesInSelectedGroup.find((e) => isBenchPressExercise(e));
+      setSelectedExerciseId((bench ?? exercisesInSelectedGroup[0]).id);
+    }
+  }, [exercisesInSelectedGroup, selectedExerciseId, hasInitializedGroup]);
 
   useEffect(() => {
     setVisibleLifterIds((prev) => {
@@ -41,9 +65,19 @@ export function ProgressTab() {
   }, [snapshot.lifters]);
 
   const selectedExercise = useMemo(
-    () => sortedExercises.find((e) => e.id === selectedExerciseId) ?? sortedExercises[0],
-    [sortedExercises, selectedExerciseId],
+    () =>
+      exercisesInSelectedGroup.find((e) => e.id === selectedExerciseId) ??
+      exercisesInSelectedGroup[0],
+    [exercisesInSelectedGroup, selectedExerciseId],
   );
+
+  const handleSelectBodyGroup = (group: ExerciseGroup) => {
+    setHasInitializedGroup(true);
+    setSelectedBodyGroup(group);
+    const groupExercises = sortedExercises.filter((e) => e.bodyGroup === group);
+    const bench = groupExercises.find((e) => isBenchPressExercise(e));
+    setSelectedExerciseId((bench ?? groupExercises[0])?.id ?? '');
+  };
 
   const toggleLifterVisibility = (lifterId: string) => {
     setVisibleLifterIds((prev) => {
@@ -67,21 +101,25 @@ export function ProgressTab() {
     });
   }, [snapshot.sessions, snapshot.sets, snapshot.lifters, selectedExercise, pullupMode, weightedMetric]);
 
-  if (!selectedExercise || !progression) {
+  if (sortedExercises.length === 0) {
     return null;
   }
 
-  const allDates = Array.from(
-    new Set(
-      visibleLifterIds.flatMap((id) =>
-        (progression.seriesByLifter[id] ?? []).map((pt) => pt.sessionDate),
-      ),
-    ),
-  ).sort((a, b) => a.localeCompare(b));
+  const allDates = progression
+    ? Array.from(
+        new Set(
+          visibleLifterIds.flatMap((id) =>
+            (progression.seriesByLifter[id] ?? []).map((pt) => pt.sessionDate),
+          ),
+        ),
+      ).sort((a, b) => a.localeCompare(b))
+    : [];
 
-  const allValues = visibleLifterIds.flatMap((id) =>
-    (progression.seriesByLifter[id] ?? []).map((pt) => pt.value),
-  );
+  const allValues = progression
+    ? visibleLifterIds.flatMap((id) =>
+        (progression.seriesByLifter[id] ?? []).map((pt) => pt.value),
+      )
+    : [];
 
   const hasChartData = allValues.length > 0;
   const minVal = hasChartData ? Math.min(...allValues) : 0;
@@ -109,38 +147,69 @@ export function ProgressTab() {
     return padTop + plotH - ratio * plotH;
   };
 
-  const showWeightedMetricToggle =
-    selectedExercise.category !== 'bodyweight' &&
-    (selectedExercise.category !== 'pullup' || pullupMode === 'weighted');
+  const showWeightedMetricToggle = Boolean(
+    selectedExercise &&
+      selectedExercise.category !== 'bodyweight' &&
+      (selectedExercise.category !== 'pullup' || pullupMode === 'weighted'),
+  );
 
   return (
     <div className="space-y-4">
       {/* Controls Card */}
       <section className="bb-widget space-y-3.5 p-4">
-        <div>
+        <div className="space-y-2">
           <label
             htmlFor="progress-exercise-select"
-            className="mb-1.5 block text-xs font-bold uppercase tracking-wider"
+            className="block text-xs font-bold uppercase tracking-wider"
             style={{ color: 'var(--text-muted)' }}
           >
             Seuraa liikkeen kehitystä
           </label>
+
+          <div
+            className="grid grid-cols-3 gap-1.5"
+            role="group"
+            aria-label="Kehityksen liikeryhmä"
+          >
+            {EXERCISE_GROUP_OPTIONS.map((group) => {
+              const isSelected = selectedBodyGroup === group.id;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectBodyGroup(group.id)}
+                  className={`rounded-xl py-2 text-xs font-bold transition ${
+                    isSelected ? 'bb-pill-active' : 'bb-pill-idle'
+                  }`}
+                >
+                  {group.label}
+                </button>
+              );
+            })}
+          </div>
+
           <select
             id="progress-exercise-select"
             aria-label="Kehityksen liike"
-            value={selectedExercise.id}
+            value={selectedExercise?.id ?? ''}
+            disabled={exercisesInSelectedGroup.length === 0}
             onChange={(e) => setSelectedExerciseId(e.target.value)}
-            className="bb-input w-full px-3.5 py-2.5 text-sm font-bold"
+            className="bb-input w-full px-3.5 py-2.5 text-sm font-bold disabled:opacity-60"
           >
-            {sortedExercises.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                {ex.name}
-              </option>
-            ))}
+            {exercisesInSelectedGroup.length === 0 ? (
+              <option value="">Ei liikkeitä tässä ryhmässä</option>
+            ) : (
+              exercisesInSelectedGroup.map((ex) => (
+                <option key={ex.id} value={ex.id}>
+                  {ex.name}
+                </option>
+              ))
+            )}
           </select>
         </div>
 
-        {selectedExercise.category === 'pullup' && (
+        {selectedExercise?.category === 'pullup' && (
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Leuanvedon seurantatapa">
             {(
               [
@@ -164,7 +233,7 @@ export function ProgressTab() {
           </div>
         )}
 
-        {showWeightedMetricToggle && (
+        {showWeightedMetricToggle && progression && (
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="Kehitysmittari">
               <button
@@ -269,8 +338,20 @@ export function ProgressTab() {
         </div>
       </section>
 
-      {/* SVG Progression Chart */}
-      <section className="bb-widget p-4">
+      {!selectedExercise || !progression ? (
+        <section className="bb-widget flex flex-col items-center p-8 text-center">
+          <TrendingUp className="mb-2 h-6 w-6" style={{ color: 'var(--text-muted)' }} />
+          <p className="text-sm font-semibold">
+            Ei vielä liikkeitä ryhmässä {getExerciseGroupLabel(selectedBodyGroup)}
+          </p>
+          <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+            Lisää uusi liike Treeni- tai Asetukset-välilehdellä nähdäksesi kehityskäyrät.
+          </p>
+        </section>
+      ) : (
+        <>
+          {/* SVG Progression Chart */}
+          <section className="bb-widget p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
@@ -443,6 +524,8 @@ export function ProgressTab() {
           })}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

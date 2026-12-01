@@ -29,6 +29,7 @@ create table if not exists public.exercises (
   id uuid primary key default gen_random_uuid(),
   name text not null,
   category text not null check (category in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine')),
+  body_group text not null default 'upper' check (body_group in ('upper', 'lower', 'core')),
   is_builtin boolean not null default false,
   sort_order int not null default 100,
   created_at timestamptz not null default now(),
@@ -37,6 +38,22 @@ create table if not exists public.exercises (
 
 alter table public.exercises
   add column if not exists deleted_at timestamptz;
+
+alter table public.exercises
+  add column if not exists body_group text;
+
+update public.exercises
+set body_group = case
+  when category = 'pullup' then 'upper'
+  when lower(btrim(name)) ~ '(vatsa|lankku|rutistus|voimapyörä|ab wheel|dragon flag|jalkojennosto|jalkojen nosto|polvien nosto|selänojennus|selän ojennus|alaselkä|kylki|vartalonkierto|kaapelikierto|russian twist|pallof|dead bug|bird dog|hollow|keskivartalo|keskikroppa|core|crunch|plank|sit-up|situp|leg raise|knee raise|back extension|hyperextension|woodchop)' then 'core'
+  when lower(btrim(name)) ~ '(kyykky|maastaveto|mave|sjmv|suorin jaloin|romanialainen|sumoveto|jalka|reisi|reiden|pakara|lantio|pohje|prässi|askel|bulgarialainen|loitonnus|lähennys|hyvää huomenta|squat|deadlift|lunge|leg press|leg curl|leg extension|calf|glute|hip thrust|rdl|good morning|nordic|hamstring|quad)' then 'lower'
+  else 'upper'
+end
+where body_group is null or body_group not in ('upper', 'lower', 'core');
+
+alter table public.exercises
+  alter column body_group set default 'upper',
+  alter column body_group set not null;
 
 do $$
 declare
@@ -50,7 +67,10 @@ begin
     where n.nspname = 'public'
       and t.relname = 'exercises'
       and c.contype = 'c'
-      and pg_get_constraintdef(c.oid) ilike '%category%'
+      and (
+        pg_get_constraintdef(c.oid) ilike '%category%'
+        or pg_get_constraintdef(c.oid) ilike '%body_group%'
+      )
   loop
     execute format('alter table public.exercises drop constraint %I', con.conname);
   end loop;
@@ -71,6 +91,10 @@ end $$;
 alter table public.exercises
   add constraint exercises_category_check
   check (category in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine'));
+
+alter table public.exercises
+  add constraint exercises_body_group_check
+  check (body_group in ('upper', 'lower', 'core'));
 
 create unique index if not exists idx_lifters_active_name_unique
   on public.lifters (lower(btrim(name)))
@@ -147,13 +171,13 @@ insert into public.admin_config (id, pin_hash)
 values (1, '$2a$10$cWJRkj1RiRAB2at9tyuMMeLSuRFJvMdlfYw9kOuBGUDvLoY8KvJB.')
 on conflict (id) do nothing;
 
-insert into public.exercises (name, category, is_builtin, sort_order)
+insert into public.exercises (name, category, body_group, is_builtin, sort_order)
 values
-  ('Leuanveto', 'pullup', true, 1),
-  ('Penkkipunnerrus', 'barbell', true, 2),
-  ('Vinopenkki käsipainoilla', 'dumbbell', true, 3),
-  ('Maastaveto', 'barbell', true, 4),
-  ('Kyykky', 'barbell', true, 5)
+  ('Leuanveto', 'pullup', 'upper', true, 1),
+  ('Penkkipunnerrus', 'barbell', 'upper', true, 2),
+  ('Vinopenkki käsipainoilla', 'dumbbell', 'upper', true, 3),
+  ('Maastaveto', 'barbell', 'lower', true, 4),
+  ('Kyykky', 'barbell', 'lower', true, 5)
 on conflict ((lower(btrim(name)))) where deleted_at is null do nothing;
 
 update public.exercises
@@ -459,9 +483,12 @@ begin
 end;
 $$;
 
+drop function if exists public.add_or_restore_exercise(text, text);
+
 create or replace function public.add_or_restore_exercise(
   new_name text,
-  new_category text
+  new_category text,
+  new_body_group text default 'upper'
 )
 returns public.exercises
 language plpgsql
@@ -471,6 +498,7 @@ as $$
 declare
   v_trimmed text;
   v_cat text;
+  v_group text;
   v_max_sort int;
   v_row public.exercises;
 begin
@@ -482,6 +510,11 @@ begin
   v_cat := btrim(coalesce(new_category, ''));
   if v_cat not in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine') then
     raise exception 'Virheellinen liikkeen kategoria.';
+  end if;
+
+  v_group := btrim(coalesce(nullif(new_body_group, ''), 'upper'));
+  if v_group not in ('upper', 'lower', 'core') then
+    raise exception 'Virheellinen liikkeen ryhmä.';
   end if;
 
   if exists (
@@ -505,7 +538,8 @@ begin
   if found then
     update public.exercises
     set deleted_at = null,
-        name = v_trimmed
+        name = v_trimmed,
+        body_group = v_group
     where id = v_row.id
     returning * into v_row;
     return v_row;
@@ -513,8 +547,8 @@ begin
 
   select coalesce(max(sort_order), 0) into v_max_sort from public.exercises;
 
-  insert into public.exercises (name, category, is_builtin, sort_order, deleted_at)
-  values (v_trimmed, v_cat, false, v_max_sort + 1, null)
+  insert into public.exercises (name, category, body_group, is_builtin, sort_order, deleted_at)
+  values (v_trimmed, v_cat, v_group, false, v_max_sort + 1, null)
   returning * into v_row;
 
   return v_row;
@@ -527,7 +561,7 @@ grant execute on function public.admin_delete_exercise(uuid, uuid) to authentica
 grant execute on function public.admin_restore_session(uuid, uuid) to authenticated;
 grant execute on function public.admin_rename_exercise(uuid, text, uuid) to authenticated;
 grant execute on function public.add_or_restore_lifter(text, text) to authenticated;
-grant execute on function public.add_or_restore_exercise(text, text) to authenticated;
+grant execute on function public.add_or_restore_exercise(text, text, text) to authenticated;
 
 -- =============================================================================
 -- Supabase Realtime Publication

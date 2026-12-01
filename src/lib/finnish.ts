@@ -1,4 +1,113 @@
-import type { Exercise } from '../types/models';
+import type { Exercise, ExerciseCategory, ExerciseGroup } from '../types/models';
+
+export const EXERCISE_GROUP_OPTIONS: readonly { id: ExerciseGroup; label: string }[] = [
+  { id: 'upper', label: 'Yläkroppa' },
+  { id: 'lower', label: 'Alakroppa' },
+  { id: 'core', label: 'Keskikroppa' },
+];
+
+export function isValidExerciseGroup(value: unknown): value is ExerciseGroup {
+  return value === 'upper' || value === 'lower' || value === 'core';
+}
+
+export function getExerciseGroupLabel(group: ExerciseGroup): string {
+  switch (group) {
+    case 'upper':
+      return 'Yläkroppa';
+    case 'lower':
+      return 'Alakroppa';
+    case 'core':
+      return 'Keskikroppa';
+  }
+}
+
+export function inferExerciseBodyGroup(
+  name: string,
+  category?: ExerciseCategory,
+): ExerciseGroup {
+  if (category === 'pullup') return 'upper';
+  const norm = name.trim().toLowerCase();
+
+  // Check core patterns before lower patterns (e.g. "jalkojen nosto" is core)
+  const corePatterns = [
+    'vatsa',
+    'lankku',
+    'rutistus',
+    'voimapyörä',
+    'ab wheel',
+    'dragon flag',
+    'jalkojennosto',
+    'jalkojen nosto',
+    'polvien nosto',
+    'selänojennus',
+    'selän ojennus',
+    'alaselkä',
+    'kylki',
+    'vartalonkierto',
+    'kaapelikierto',
+    'russian twist',
+    'pallof',
+    'dead bug',
+    'bird dog',
+    'hollow',
+    'keskivartalo',
+    'keskikroppa',
+    'core',
+    'crunch',
+    'plank',
+    'sit-up',
+    'situp',
+    'leg raise',
+    'knee raise',
+    'back extension',
+    'hyperextension',
+    'woodchop',
+  ];
+  if (corePatterns.some((pattern) => norm.includes(pattern))) {
+    return 'core';
+  }
+
+  const lowerPatterns = [
+    'kyykky',
+    'maastaveto',
+    'mave',
+    'sjmv',
+    'suorin jaloin',
+    'romanialainen',
+    'sumoveto',
+    'jalka',
+    'reisi',
+    'reiden',
+    'pakara',
+    'lantio',
+    'pohje',
+    'prässi',
+    'askel',
+    'bulgarialainen',
+    'loitonnus',
+    'lähennys',
+    'hyvää huomenta',
+    'squat',
+    'deadlift',
+    'lunge',
+    'leg press',
+    'leg curl',
+    'leg extension',
+    'calf',
+    'glute',
+    'hip thrust',
+    'rdl',
+    'good morning',
+    'nordic',
+    'hamstring',
+    'quad',
+  ];
+  if (lowerPatterns.some((pattern) => norm.includes(pattern))) {
+    return 'lower';
+  }
+
+  return 'upper';
+}
 
 export const FINNISH_HERO_PHRASE_TEMPLATES: readonly string[] = [
   'Valmiina treenaamaan, <user>?',

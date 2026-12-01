@@ -13,6 +13,7 @@ import { isSessionActiveAt, msUntilExpiry } from '../lib/dates';
 import { createDefaultDataStore } from '../lib/storeFactory';
 import type {
   DataStore,
+  ExerciseGroup,
   Lifter,
   StoreSnapshot,
   WorkoutSession,
@@ -23,6 +24,7 @@ const MAIN_USER_STORAGE_KEY = 'bb_main_user_id_v1';
 export interface SessionLoggerDraft {
   sessionId: string | null;
   lifterId: string;
+  bodyGroup: ExerciseGroup | '';
   exerciseId: string;
   repsIndex: number;
   weightIndex: number;
@@ -33,6 +35,7 @@ export interface SessionLoggerDraft {
 const INITIAL_SESSION_DRAFT: SessionLoggerDraft = {
   sessionId: null,
   lifterId: '',
+  bodyGroup: '',
   exerciseId: '',
   repsIndex: 7,
   weightIndex: 1,
