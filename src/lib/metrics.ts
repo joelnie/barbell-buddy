@@ -138,6 +138,97 @@ export function getLastLoggedSetForLifterExercise(
   return latest;
 }
 
+export interface PreviousWorkoutSetsForExercise {
+  sessionId: string;
+  sessionDate: string;
+  sets: WorkoutSet[];
+}
+
+export function getPreviousWorkoutSetsForLifterExercise(params: {
+  sessions: WorkoutSession[];
+  sets: WorkoutSet[];
+  lifterId: string;
+  exerciseId: string;
+  excludeSessionId?: string;
+  exercises?: Exercise[];
+}): PreviousWorkoutSetsForExercise | null {
+  const { sessions, sets, lifterId, exerciseId, excludeSessionId, exercises } = params;
+  if (!lifterId || !exerciseId) return null;
+
+  const eligibleSessions = new Map<string, WorkoutSession>();
+  for (const s of sessions) {
+    if (s.deletedAt) continue;
+    if (excludeSessionId && s.id === excludeSessionId) continue;
+    eligibleSessions.set(s.id, s);
+  }
+
+  let matchingExerciseIds: Set<string> | null = null;
+  if (exercises && exercises.length > 0) {
+    const target = exercises.find((e) => e.id === exerciseId);
+    if (target) {
+      const targetName = localizeExerciseName(target.name).toLowerCase();
+      matchingExerciseIds = new Set(
+        exercises
+          .filter(
+            (e) =>
+              e.id === exerciseId ||
+              localizeExerciseName(e.name).toLowerCase() === targetName,
+          )
+          .map((e) => e.id),
+      );
+    }
+  }
+
+  const setsBySession = new Map<string, WorkoutSet[]>();
+  for (const st of sets) {
+    if (st.lifterId !== lifterId) continue;
+    if (!eligibleSessions.has(st.sessionId)) continue;
+    const matchesExercise = matchingExerciseIds
+      ? matchingExerciseIds.has(st.exerciseId)
+      : st.exerciseId === exerciseId;
+    if (!matchesExercise) continue;
+
+    const list = setsBySession.get(st.sessionId);
+    if (list) list.push(st);
+    else setsBySession.set(st.sessionId, [st]);
+  }
+
+  if (setsBySession.size === 0) return null;
+
+  let bestSession: WorkoutSession | null = null;
+  for (const sessionId of setsBySession.keys()) {
+    const candidate = eligibleSessions.get(sessionId)!;
+    if (!bestSession) {
+      bestSession = candidate;
+      continue;
+    }
+    const dateCmp = candidate.sessionDate.localeCompare(bestSession.sessionDate);
+    if (dateCmp > 0) {
+      bestSession = candidate;
+    } else if (dateCmp === 0) {
+      const candStart = Date.parse(candidate.startedAt) || 0;
+      const bestStart = Date.parse(bestSession.startedAt) || 0;
+      if (candStart >= bestStart) {
+        bestSession = candidate;
+      }
+    }
+  }
+
+  if (!bestSession) return null;
+
+  const sessionSets = [...(setsBySession.get(bestSession.id) ?? [])].sort((a, b) => {
+    const ta = Date.parse(a.createdAt) || 0;
+    const tb = Date.parse(b.createdAt) || 0;
+    return ta - tb;
+  });
+
+  return {
+    sessionId: bestSession.id,
+    sessionDate: bestSession.sessionDate,
+    sets: sessionSets,
+  };
+}
+
 export type WeightedProgressMetric = 'topWeight' | 'e1rm';
 
 export type ProgressTimeRange = '1m' | '3m' | 'all';

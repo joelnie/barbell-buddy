@@ -1631,10 +1631,22 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Oma näkymä/i }));
     const calendar = await screen.findByTestId('consistency-heatmap');
     expect(calendar).toBeInTheDocument();
+    expect(within(calendar).getByRole('heading', { name: 'Treeniaktiivisuus' })).toBeInTheDocument();
     expect(within(calendar).getByText('Ma')).toBeInTheDocument();
     expect(within(calendar).getByText('Su')).toBeInTheDocument();
+    // Day cells show only day numbers (no month suffix like "1.12.")
+    const calendarDayButtons = within(calendar).getAllByRole('button');
+    for (const btn of calendarDayButtons) {
+      expect(btn.textContent?.trim()).toMatch(/^\d{1,2}$/);
+    }
     expect(screen.getByTestId('body-group-chart')).toBeInTheDocument();
-    expect(screen.getByTestId('exercise-sparklines')).toBeInTheDocument();
+    const sparklinesWidget = screen.getByTestId('exercise-sparklines');
+    expect(sparklinesWidget).toBeInTheDocument();
+    expect(
+      within(sparklinesWidget).getByRole('heading', {
+        name: 'Liikkeiden trendit (Arvioitu 1RM)',
+      }),
+    ).toBeInTheDocument();
 
     // Tap today's cell in the calendar -> classified as Koko kroppa (50% upper, 50% lower)
     const todayCell = within(calendar).getByRole('button', {
@@ -1657,6 +1669,107 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: /Arvioitu 1RM/i,
       }),
     ).toHaveAttribute('aria-pressed', 'true');
+
+    store.dispose();
+  });
+
+  it('shows user-specific previous workout sets for the selected exercise while logging and hides when none exist', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-previous-sets-in-logger' });
+    await store.initialize();
+
+    // Older session for Joel: Penkki 60 kg × 8
+    const older = await store.createSession({
+      createdBy: 'lifter-joel',
+      participantIds: ['lifter-joel', 'lifter-julie'],
+      sessionDate: '2026-11-10',
+      now: new Date(2026, 10, 10, 17, 0, 0),
+    });
+    await store.addSet({
+      sessionId: older.id,
+      lifterId: 'lifter-joel',
+      exerciseId: 'ex-bench-press',
+      weightKg: 60,
+      reps: 8,
+      loggedBy: 'lifter-joel',
+    });
+    await store.endSession(older.id, new Date(2026, 10, 10, 18, 0, 0));
+
+    // Latest previous session: Joel did 2 Penkki sets (70×5, 72.5×4) and 1 Kyykky set (100×6); Julie did only Kyykky (65×8)
+    const latestPrev = await store.createSession({
+      createdBy: 'lifter-joel',
+      participantIds: ['lifter-joel', 'lifter-julie'],
+      sessionDate: '2026-11-25',
+      now: new Date(2026, 10, 25, 17, 0, 0),
+    });
+    await store.addSet({
+      sessionId: latestPrev.id,
+      lifterId: 'lifter-joel',
+      exerciseId: 'ex-bench-press',
+      weightKg: 70,
+      reps: 5,
+      loggedBy: 'lifter-joel',
+    });
+    await store.addSet({
+      sessionId: latestPrev.id,
+      lifterId: 'lifter-joel',
+      exerciseId: 'ex-bench-press',
+      weightKg: 72.5,
+      reps: 4,
+      loggedBy: 'lifter-joel',
+    });
+    await store.addSet({
+      sessionId: latestPrev.id,
+      lifterId: 'lifter-joel',
+      exerciseId: 'ex-squat',
+      weightKg: 100,
+      reps: 6,
+      loggedBy: 'lifter-joel',
+    });
+    await store.addSet({
+      sessionId: latestPrev.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-squat',
+      weightKg: 65,
+      reps: 8,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(latestPrev.id, new Date(2026, 10, 25, 18, 0, 0));
+
+    // Active session today with Joel & Julie
+    await store.createSession({
+      createdBy: 'lifter-joel',
+      participantIds: ['lifter-joel', 'lifter-julie'],
+    });
+
+    localStorage.setItem('prev-sets-main-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="prev-sets-main-user" />);
+
+    // Default exercise is Penkkipunnerrus for Joel -> shows latest previous workout (2026-11-25), NOT older 2026-11-10
+    const prevBox = await screen.findByTestId('previous-exercise-sets');
+    expect(within(prevBox).getByText(/2026-11-25/)).toBeInTheDocument();
+    expect(within(prevBox).getByText('5 × 70 kg')).toBeInTheDocument();
+    expect(within(prevBox).getByText('4 × 72.5 kg')).toBeInTheDocument();
+    expect(within(prevBox).queryByText('8 × 60 kg')).not.toBeInTheDocument();
+
+    // Switch "Kenelle kirjataan" to Julie -> Julie has no Penkki sets, so nothing is displayed
+    await user.click(screen.getByRole('button', { name: 'Julie' }));
+    expect(screen.queryByTestId('previous-exercise-sets')).not.toBeInTheDocument();
+
+    // Switch body group to Alakroppa -> Kyykky -> shows Julie's Kyykky set (8 × 65 kg)
+    await user.click(
+      within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
+        name: 'Alakroppa',
+      }),
+    );
+    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-squat');
+    const julieSquatBox = await screen.findByTestId('previous-exercise-sets');
+    expect(within(julieSquatBox).getByText('8 × 65 kg')).toBeInTheDocument();
+
+    // Switch back to Joel -> shows Joel's Kyykky set (6 × 100 kg)
+    await user.click(screen.getByRole('button', { name: 'Joel' }));
+    const joelSquatBox = await screen.findByTestId('previous-exercise-sets');
+    expect(within(joelSquatBox).getByText('6 × 100 kg')).toBeInTheDocument();
 
     store.dispose();
   });
