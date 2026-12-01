@@ -11,6 +11,7 @@ import {
   localizeExerciseName,
 } from '../lib/finnish';
 import { STARTER_EXERCISES } from '../lib/seedData';
+import { computeLifterInsights, computeProgressionByLifter } from '../lib/metrics';
 import {
   getRawWeightOptionsForExercise,
   getRepsSliderStops,
@@ -1448,6 +1449,194 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(histCard);
     expect(await screen.findByText(/102\.5 kg × 5 toistoa/i)).toBeInTheDocument();
     expect(screen.getByText(/45 kg × 8 toistoa/i)).toBeInTheDocument();
+
+    store.dispose();
+  });
+
+  it('keeps e1RM progression non-decreasing (running best) across workouts and time windows while preserving raw topWeight', async () => {
+    const store = new LocalRealtimeStore({ storageKey: 'test-running-best-e1rm' });
+    await store.initialize();
+
+    // Session 1 (45 days ago): 60 kg × 6 -> e1RM = 72 kg
+    const s1 = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-julie'],
+      sessionDate: '2026-10-15',
+      now: new Date(2026, 9, 15, 18, 0, 0),
+    });
+    await store.addSet({
+      sessionId: s1.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-bench-press',
+      weightKg: 60,
+      reps: 6,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(s1.id, new Date(2026, 9, 15, 19, 0, 0));
+
+    // Session 2 (10 days ago): 55 kg × 5 -> raw e1RM = 64.2 kg (lower than 72 kg)
+    const s2 = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-julie'],
+      sessionDate: '2026-11-20',
+      now: new Date(2026, 10, 20, 18, 0, 0),
+    });
+    await store.addSet({
+      sessionId: s2.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-bench-press',
+      weightKg: 55,
+      reps: 5,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(s2.id, new Date(2026, 10, 20, 19, 0, 0));
+
+    // Session 3 (2 days ago): 65 kg × 4 -> e1RM = 73.7 kg (new best!)
+    const s3 = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-julie'],
+      sessionDate: '2026-11-28',
+      now: new Date(2026, 10, 28, 18, 0, 0),
+    });
+    await store.addSet({
+      sessionId: s3.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-bench-press',
+      weightKg: 65,
+      reps: 4,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(s3.id, new Date(2026, 10, 28, 19, 0, 0));
+
+    const snap = store.getSnapshot();
+    const bench = snap.exercises.find((e) => e.id === 'ex-bench-press')!;
+    const refNow = new Date(2026, 11, 1, 12, 0, 0);
+
+    // 1. All-time e1RM: 72 -> 72 (carried from 2026-10-15, raw 64.2) -> 73.7
+    const e1rmAll = computeProgressionByLifter({
+      sessions: snap.sessions,
+      sets: snap.sets,
+      exercise: bench,
+      lifterIds: ['lifter-julie'],
+      weightedMetric: 'e1rm',
+      timeRange: 'all',
+      now: refNow,
+    });
+    const ptsAll = e1rmAll.seriesByLifter['lifter-julie'];
+    expect(ptsAll).toHaveLength(3);
+    expect(ptsAll[0]).toMatchObject({ sessionDate: '2026-10-15', value: 72, rawValue: 72 });
+    expect(ptsAll[0].carriedFromDate).toBeUndefined();
+    expect(ptsAll[1]).toMatchObject({
+      sessionDate: '2026-11-20',
+      value: 72,
+      rawValue: 64.2,
+      carriedFromDate: '2026-10-15',
+    });
+    expect(ptsAll[2]).toMatchObject({ sessionDate: '2026-11-28', value: 73.7, rawValue: 73.7 });
+    expect(ptsAll[2].carriedFromDate).toBeUndefined();
+
+    // 2. 1-month window still carries forward the 72 kg e1RM from >30 days ago on 2026-11-20
+    const e1rm1m = computeProgressionByLifter({
+      sessions: snap.sessions,
+      sets: snap.sets,
+      exercise: bench,
+      lifterIds: ['lifter-julie'],
+      weightedMetric: 'e1rm',
+      timeRange: '1m',
+      now: refNow,
+    });
+    const pts1m = e1rm1m.seriesByLifter['lifter-julie'];
+    expect(pts1m.map((p) => p.sessionDate)).toEqual(['2026-11-20', '2026-11-28']);
+    expect(pts1m[0].value).toBe(72);
+    expect(pts1m[1].value).toBe(73.7);
+
+    // 3. topWeight remains per-session actual max weight (not cumulative)
+    const topAll = computeProgressionByLifter({
+      sessions: snap.sessions,
+      sets: snap.sets,
+      exercise: bench,
+      lifterIds: ['lifter-julie'],
+      weightedMetric: 'topWeight',
+      timeRange: 'all',
+      now: refNow,
+    });
+    expect(topAll.seriesByLifter['lifter-julie'].map((p) => p.value)).toEqual([60, 55, 65]);
+
+    store.dispose();
+  });
+
+  it('renders Oma näkymä (heatmap, weekly body-group bars, exercise sparklines) and jumps to Porukka chart on sparkline click', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-lifter-insights-view' });
+    await store.initialize();
+
+    const todayStr = formatLocalDate(new Date());
+    const s = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-julie'],
+      sessionDate: todayStr,
+    });
+    await store.addSet({
+      sessionId: s.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-squat',
+      weightKg: 80,
+      reps: 5,
+      loggedBy: 'lifter-julie',
+    });
+    await store.addSet({
+      sessionId: s.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-bench-press',
+      weightKg: 50,
+      reps: 8,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(s.id);
+
+    // Verify pure computation
+    const snap = store.getSnapshot();
+    const insights = computeLifterInsights({
+      sessions: snap.sessions,
+      sets: snap.sets,
+      exercises: snap.exercises,
+      lifterId: 'lifter-julie',
+    });
+    expect(insights.totalSessions).toBe(1);
+    expect(insights.totalSets).toBe(2);
+    expect(insights.currentWeekStreak).toBe(1);
+    expect(insights.bodyGroupTotals.upper).toBe(1);
+    expect(insights.bodyGroupTotals.lower).toBe(1);
+    expect(insights.exerciseSparklines).toHaveLength(2);
+
+    localStorage.setItem('insights-main-user', 'lifter-julie');
+    render(<App store={store} mainUserStorageKey="insights-main-user" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Kehitys/i }));
+
+    // Switch to Oma näkymä
+    await user.click(screen.getByRole('button', { name: /Oma näkymä/i }));
+    expect(await screen.findByTestId('consistency-heatmap')).toBeInTheDocument();
+    expect(screen.getByTestId('body-group-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('exercise-sparklines')).toBeInTheDocument();
+
+    // Tap today's cell in the heatmap -> shows day detail
+    const todayCell = screen.getByRole('button', { name: new RegExp(`${todayStr}: 2 sarjaa`) });
+    await user.click(todayCell);
+    const dayDetail = await screen.findByTestId('heatmap-day-detail');
+    expect(within(dayDetail).getByText(/2 sarjaa/i)).toBeInTheDocument();
+    expect(within(dayDetail).getByText(/Kyykky/i)).toBeInTheDocument();
+
+    // Tap Kyykky sparkline -> jumps to Porukka view with Alakroppa / Kyykky and Arvioitu 1RM selected
+    const sparklinesSection = screen.getByTestId('exercise-sparklines');
+    await user.click(within(sparklinesSection).getByRole('button', { name: /Kyykky/i }));
+
+    expect(await screen.findByLabelText('Kehityksen liike')).toHaveValue('ex-squat');
+    expect(
+      within(screen.getByRole('group', { name: 'Kehitysmittari' })).getByRole('button', {
+        name: /Arvioitu 1RM/i,
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
 
     store.dispose();
   });

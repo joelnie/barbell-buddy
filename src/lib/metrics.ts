@@ -140,10 +140,14 @@ export function getLastLoggedSetForLifterExercise(
 
 export type WeightedProgressMetric = 'topWeight' | 'e1rm';
 
+export type ProgressTimeRange = '1m' | '3m' | 'all';
+
 export interface ProgressionPoint {
   sessionDate: string;
   value: number;
   detailLabel: string;
+  rawValue?: number;
+  carriedFromDate?: string;
 }
 
 export interface LifterPersonalRecord {
@@ -155,6 +159,32 @@ export interface LifterPersonalRecord {
   totalSets: number;
 }
 
+export function parseLocalDateMs(dateStr: string): number {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if (!match) {
+    const parsed = Date.parse(dateStr);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).getTime();
+}
+
+function formatLocalDateYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getCutoffDateForRange(
+  timeRange: ProgressTimeRange,
+  now: Date = new Date(),
+): string | null {
+  if (timeRange === 'all') return null;
+  const days = timeRange === '1m' ? 30 : 90;
+  const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days);
+  return formatLocalDateYmd(cutoff);
+}
+
 export function computeProgressionByLifter(params: {
   sessions: WorkoutSession[];
   sets: WorkoutSet[];
@@ -162,6 +192,8 @@ export function computeProgressionByLifter(params: {
   lifterIds: string[];
   pullupMode?: PullupMode;
   weightedMetric?: WeightedProgressMetric;
+  timeRange?: ProgressTimeRange;
+  now?: Date;
 }): {
   seriesByLifter: Record<string, ProgressionPoint[]>;
   prsByLifter: Record<string, LifterPersonalRecord | null>;
@@ -174,6 +206,8 @@ export function computeProgressionByLifter(params: {
     lifterIds,
     pullupMode = 'bodyweight',
     weightedMetric = 'topWeight',
+    timeRange = 'all',
+    now = new Date(),
   } = params;
 
   const visibleSessions = sessions.filter((s) => !s.deletedAt);
@@ -187,6 +221,13 @@ export function computeProgressionByLifter(params: {
   } else if (exercise.category === 'bodyweight') {
     yAxisUnit = 'toistoa';
   }
+
+  const isE1rmMode =
+    weightedMetric === 'e1rm' &&
+    exercise.category !== 'bodyweight' &&
+    (exercise.category !== 'pullup' || pullupMode === 'weighted');
+
+  const cutoffDate = getCutoffDateForRange(timeRange, now);
 
   for (const lifterId of lifterIds) {
     const matchingSets = sets.filter((s) => {
@@ -245,12 +286,331 @@ export function computeProgressionByLifter(params: {
       }
     }
 
-    const sortedPoints = Array.from(byDate.values()).sort((a, b) =>
+    const rawSortedPoints = Array.from(byDate.values()).sort((a, b) =>
       a.sessionDate.localeCompare(b.sessionDate),
     );
-    seriesByLifter[lifterId] = sortedPoints;
+
+    let processedPoints: ProgressionPoint[];
+    if (isE1rmMode) {
+      let runningBest = -Infinity;
+      let runningBestDate = '';
+      processedPoints = rawSortedPoints.map((pt) => {
+        if (pt.value >= runningBest) {
+          runningBest = pt.value;
+          runningBestDate = pt.sessionDate;
+          return {
+            ...pt,
+            rawValue: pt.value,
+          };
+        }
+        return {
+          ...pt,
+          value: runningBest,
+          rawValue: pt.value,
+          carriedFromDate: runningBestDate,
+        };
+      });
+    } else {
+      processedPoints = rawSortedPoints;
+    }
+
+    seriesByLifter[lifterId] = cutoffDate
+      ? processedPoints.filter((pt) => pt.sessionDate >= cutoffDate)
+      : processedPoints;
     prsByLifter[lifterId] = bestPr;
   }
 
   return { seriesByLifter, prsByLifter, yAxisUnit };
+}
+
+export interface HeatmapDay {
+  date: string;
+  setsCount: number;
+  exerciseNames: string[];
+  isFuture: boolean;
+  intensity: 0 | 1 | 2 | 3 | 4;
+}
+
+export interface WeeklyBodyGroupSets {
+  weekStart: string;
+  label: string;
+  upper: number;
+  lower: number;
+  core: number;
+  total: number;
+}
+
+export interface ExerciseSparkline {
+  exercise: Exercise;
+  pullupMode?: PullupMode;
+  unit: string;
+  points: { sessionDate: string; value: number }[];
+  latestValue: number;
+  deltaValue: number;
+  totalSets: number;
+  lastSessionDate: string;
+}
+
+export interface LifterInsights {
+  lifterId: string;
+  totalSessions: number;
+  sessionsLast30Days: number;
+  totalSets: number;
+  currentWeekStreak: number;
+  heatmapWeeks: HeatmapDay[][];
+  weeklyBodyGroupSets: WeeklyBodyGroupSets[];
+  bodyGroupTotals: {
+    upper: number;
+    lower: number;
+    core: number;
+    total: number;
+  };
+  exerciseSparklines: ExerciseSparkline[];
+}
+
+function getMondayOfWeek(date: Date): Date {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const day = d.getDay(); // 0 = Sun, 1 = Mon, ...
+  const diff = day === 0 ? -6 : 1 - day;
+  d.setDate(d.getDate() + diff);
+  return d;
+}
+
+function formatDayMonthShort(date: Date): string {
+  return `${date.getDate()}.${date.getMonth() + 1}.`;
+}
+
+export function computeLifterInsights(params: {
+  sessions: WorkoutSession[];
+  sets: WorkoutSet[];
+  exercises: Exercise[];
+  lifterId: string;
+  now?: Date;
+  heatmapWeekCount?: number;
+  weeklyBarWeekCount?: number;
+}): LifterInsights {
+  const {
+    sessions,
+    sets,
+    exercises,
+    lifterId,
+    now = new Date(),
+    heatmapWeekCount = 12,
+    weeklyBarWeekCount = 8,
+  } = params;
+
+  const visibleSessions = sessions.filter((s) => !s.deletedAt);
+  const sessionMap = new Map(visibleSessions.map((s) => [s.id, s]));
+  const exerciseMap = new Map(exercises.map((e) => [e.id, e]));
+
+  const lifterSets = sets.filter(
+    (s) => s.lifterId === lifterId && sessionMap.has(s.sessionId),
+  );
+
+  // Track active workout dates (either participated in session or logged sets)
+  const activeDates = new Set<string>();
+  for (const s of visibleSessions) {
+    if (s.participantIds.includes(lifterId)) {
+      activeDates.add(s.sessionDate);
+    }
+  }
+  const setsByDate = new Map<string, WorkoutSet[]>();
+  for (const s of lifterSets) {
+    const session = sessionMap.get(s.sessionId)!;
+    activeDates.add(session.sessionDate);
+    const list = setsByDate.get(session.sessionDate);
+    if (list) list.push(s);
+    else setsByDate.set(session.sessionDate, [s]);
+  }
+
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayStr = formatLocalDateYmd(today);
+  const cutoff30 = formatLocalDateYmd(
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - 30),
+  );
+
+  let sessionsLast30Days = 0;
+  for (const d of activeDates) {
+    if (d >= cutoff30 && d <= todayStr) sessionsLast30Days += 1;
+  }
+
+  // Weekly streak (ISO Monday–Sunday weeks with >= 1 workout)
+  const activeWeekStarts = new Set<string>();
+  for (const d of activeDates) {
+    const dt = new Date(parseLocalDateMs(d));
+    activeWeekStarts.add(formatLocalDateYmd(getMondayOfWeek(dt)));
+  }
+
+  const currentMonday = getMondayOfWeek(today);
+  let currentWeekStreak = 0;
+  const checkMonday = new Date(currentMonday);
+  // If current week has no workout yet, check streak ending last week
+  if (!activeWeekStarts.has(formatLocalDateYmd(checkMonday))) {
+    checkMonday.setDate(checkMonday.getDate() - 7);
+  }
+  while (activeWeekStarts.has(formatLocalDateYmd(checkMonday))) {
+    currentWeekStreak += 1;
+    checkMonday.setDate(checkMonday.getDate() - 7);
+  }
+
+  // Consistency heatmap: last N weeks (Mon -> Sun)
+  const firstHeatmapMonday = new Date(currentMonday);
+  firstHeatmapMonday.setDate(firstHeatmapMonday.getDate() - (heatmapWeekCount - 1) * 7);
+
+  const heatmapWeeks: HeatmapDay[][] = [];
+  for (let w = 0; w < heatmapWeekCount; w++) {
+    const weekDays: HeatmapDay[] = [];
+    for (let d = 0; d < 7; d++) {
+      const cellDate = new Date(firstHeatmapMonday);
+      cellDate.setDate(firstHeatmapMonday.getDate() + w * 7 + d);
+      const dateStr = formatLocalDateYmd(cellDate);
+      const isFuture = dateStr > todayStr;
+      const daySets = setsByDate.get(dateStr) ?? [];
+      const setsCount = daySets.length;
+      const hasSession = activeDates.has(dateStr);
+
+      const exerciseNames = Array.from(
+        new Set(
+          daySets
+            .map((st) => exerciseMap.get(st.exerciseId)?.name)
+            .filter((n): n is string => Boolean(n)),
+        ),
+      );
+
+      let intensity: 0 | 1 | 2 | 3 | 4 = 0;
+      if (!isFuture) {
+        if (setsCount >= 16) intensity = 4;
+        else if (setsCount >= 10) intensity = 3;
+        else if (setsCount >= 5) intensity = 2;
+        else if (setsCount >= 1 || hasSession) intensity = 1;
+      }
+
+      weekDays.push({
+        date: dateStr,
+        setsCount,
+        exerciseNames,
+        isFuture,
+        intensity,
+      });
+    }
+    heatmapWeeks.push(weekDays);
+  }
+
+  // Weekly sets by body group: last M weeks
+  const firstBarMonday = new Date(currentMonday);
+  firstBarMonday.setDate(firstBarMonday.getDate() - (weeklyBarWeekCount - 1) * 7);
+
+  const weeklyBuckets = new Map<string, WeeklyBodyGroupSets>();
+  const weeklyBodyGroupSets: WeeklyBodyGroupSets[] = [];
+  for (let w = 0; w < weeklyBarWeekCount; w++) {
+    const mon = new Date(firstBarMonday);
+    mon.setDate(firstBarMonday.getDate() + w * 7);
+    const weekStart = formatLocalDateYmd(mon);
+    const bucket: WeeklyBodyGroupSets = {
+      weekStart,
+      label: formatDayMonthShort(mon),
+      upper: 0,
+      lower: 0,
+      core: 0,
+      total: 0,
+    };
+    weeklyBuckets.set(weekStart, bucket);
+    weeklyBodyGroupSets.push(bucket);
+  }
+
+  const bodyGroupTotals = { upper: 0, lower: 0, core: 0, total: 0 };
+
+  for (const st of lifterSets) {
+    const session = sessionMap.get(st.sessionId)!;
+    const ex = exerciseMap.get(st.exerciseId);
+    if (!ex) continue;
+    const weekStart = formatLocalDateYmd(
+      getMondayOfWeek(new Date(parseLocalDateMs(session.sessionDate))),
+    );
+    const bucket = weeklyBuckets.get(weekStart);
+    if (!bucket) continue;
+    bucket[ex.bodyGroup] += 1;
+    bucket.total += 1;
+    bodyGroupTotals[ex.bodyGroup] += 1;
+    bodyGroupTotals.total += 1;
+  }
+
+  // Exercise sparklines for exercises the lifter has logged
+  const setsByExercise = new Map<string, WorkoutSet[]>();
+  for (const st of lifterSets) {
+    if (!exerciseMap.has(st.exerciseId)) continue;
+    const list = setsByExercise.get(st.exerciseId);
+    if (list) list.push(st);
+    else setsByExercise.set(st.exerciseId, [st]);
+  }
+
+  const exerciseSparklines: ExerciseSparkline[] = [];
+  for (const [exerciseId, exSets] of setsByExercise.entries()) {
+    const ex = exerciseMap.get(exerciseId)!;
+    if (ex.deletedAt) continue;
+
+    let chosenPullupMode: PullupMode | undefined;
+    if (ex.category === 'pullup') {
+      const counts: Record<PullupMode, number> = { assisted: 0, bodyweight: 0, weighted: 0 };
+      for (const s of exSets) {
+        counts[s.pullupMode ?? 'bodyweight'] += 1;
+      }
+      // Pick most-used pullup mode (tie-break: weighted > bodyweight > assisted)
+      chosenPullupMode = (['weighted', 'bodyweight', 'assisted'] as const).reduce((best, mode) =>
+        counts[mode] > counts[best] ? mode : best,
+      );
+    }
+
+    const useE1rm =
+      ex.category !== 'bodyweight' &&
+      (ex.category !== 'pullup' || chosenPullupMode === 'weighted');
+
+    const prog = computeProgressionByLifter({
+      sessions: visibleSessions,
+      sets: exSets,
+      exercise: ex,
+      lifterIds: [lifterId],
+      pullupMode: chosenPullupMode,
+      weightedMetric: useE1rm ? 'e1rm' : 'topWeight',
+      timeRange: 'all',
+      now,
+    });
+
+    const pts = prog.seriesByLifter[lifterId] ?? [];
+    if (pts.length === 0) continue;
+
+    const firstVal = pts[0].value;
+    const latestVal = pts[pts.length - 1].value;
+    const deltaValue = Math.round((latestVal - firstVal) * 10) / 10;
+
+    exerciseSparklines.push({
+      exercise: ex,
+      pullupMode: chosenPullupMode,
+      unit: prog.yAxisUnit,
+      points: pts.map((p) => ({ sessionDate: p.sessionDate, value: p.value })),
+      latestValue: latestVal,
+      deltaValue,
+      totalSets: exSets.length,
+      lastSessionDate: pts[pts.length - 1].sessionDate,
+    });
+  }
+
+  exerciseSparklines.sort(
+    (a, b) =>
+      b.totalSets - a.totalSets ||
+      b.lastSessionDate.localeCompare(a.lastSessionDate) ||
+      a.exercise.name.localeCompare(b.exercise.name, 'fi'),
+  );
+
+  return {
+    lifterId,
+    totalSessions: activeDates.size,
+    sessionsLast30Days,
+    totalSets: lifterSets.length,
+    currentWeekStreak,
+    heatmapWeeks,
+    weeklyBodyGroupSets,
+    bodyGroupTotals,
+    exerciseSparklines,
+  };
 }
