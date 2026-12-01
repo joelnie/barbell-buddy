@@ -28,6 +28,7 @@ import {
   formatSetLoad,
   formatWeightNumber,
   getLastLoggedSetForLifterExercise,
+  getPreviousWorkoutSetsForLifterExercise,
 } from '../lib/metrics';
 import {
   getRepsSliderStops,
@@ -539,6 +540,25 @@ export function SessionTab() {
     [snapshot.lifters],
   );
 
+  const previousWorkoutSets = useMemo(() => {
+    if (!activeSessionForMainUser || !selectedExercise || !effectiveLifterId) return null;
+    return getPreviousWorkoutSetsForLifterExercise({
+      sessions: snapshot.sessions,
+      sets: snapshot.sets,
+      lifterId: effectiveLifterId,
+      exerciseId: selectedExercise.id,
+      excludeSessionId: activeSessionForMainUser.id,
+      exercises: snapshot.exercises,
+    });
+  }, [
+    activeSessionForMainUser,
+    selectedExercise,
+    effectiveLifterId,
+    snapshot.sessions,
+    snapshot.sets,
+    snapshot.exercises,
+  ]);
+
   const exerciseMap = useMemo(
     () => new Map(snapshot.exercises.map((e) => [e.id, e])),
     [snapshot.exercises],
@@ -1035,6 +1055,38 @@ export function SessionTab() {
               >
                 Tallenna liike
               </button>
+            </div>
+          )}
+
+          {/* Previous workout sets for selected lifter & exercise */}
+          {previousWorkoutSets && selectedExercise && (
+            <div
+              data-testid="previous-exercise-sets"
+              className="bb-subcard space-y-1.5 px-3 py-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                <span style={{ color: 'var(--text-secondary)' }}>
+                  Edellinen treeni · {lifterMap.get(effectiveLifterId)?.name ?? ''}
+                </span>
+                <span style={{ color: 'var(--text-muted)' }}>
+                  {previousWorkoutSets.sessionDate}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {previousWorkoutSets.sets.map((prevSet) => (
+                  <span
+                    key={prevSet.id}
+                    className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border-subtle)',
+                      color: 'var(--text-primary)',
+                    }}
+                  >
+                    {prevSet.reps} × {formatSetLoad(prevSet, selectedExercise)}
+                  </span>
+                ))}
+              </div>
             </div>
           )}
 

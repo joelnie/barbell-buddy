@@ -21,10 +21,10 @@ const WORKOUT_FOCUS_META: Record<
   Exclude<WorkoutDayFocus, 'none'>,
   { label: string; color: string; textColor: string }
 > = {
-  upper: { label: 'Yläkroppa', color: '#38bdf8', textColor: '#082f49' },
-  lower: { label: 'Alakroppa', color: '#f97316', textColor: '#ffffff' },
-  core: { label: 'Keskikroppa', color: '#a855f7', textColor: '#ffffff' },
-  full_body: { label: 'Koko kroppa', color: '#22c55e', textColor: '#052e16' },
+  upper: { label: 'Yläkroppa', color: '#0284c7', textColor: '#ffffff' },
+  lower: { label: 'Alakroppa', color: '#ea580c', textColor: '#ffffff' },
+  core: { label: 'Keskikroppa', color: '#9333ea', textColor: '#ffffff' },
+  full_body: { label: 'Koko kroppa', color: '#16a34a', textColor: '#ffffff' },
 };
 
 const WEEKDAY_HEADERS = ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'] as const;
@@ -176,7 +176,7 @@ export function LifterInsightsView({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Treeniaktiivisuus (4 vk)</h3>
+            <h3 className="text-sm font-extrabold">Treeniaktiivisuus</h3>
           </div>
           <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
             Napauta päivää
@@ -201,7 +201,7 @@ export function LifterInsightsView({
           </div>
 
           {/* Y-axis: Weeks (oldest -> current week) */}
-          {insights.heatmapWeeks.map((week, rowIdx) => (
+          {insights.heatmapWeeks.map((week) => (
             <div
               key={week.weekStart}
               className="grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] items-center gap-1.5"
@@ -213,14 +213,11 @@ export function LifterInsightsView({
                 vk {week.isoWeek}
               </span>
 
-              {week.days.map((day, colIdx) => {
+              {week.days.map((day) => {
                 const isSelected = selectedDay?.date === day.date;
                 const focusMeta =
                   day.focus !== 'none' ? WORKOUT_FOCUS_META[day.focus] : null;
-                const showMonth = (rowIdx === 0 && colIdx === 0) || day.dayOfMonth === 1;
-                const dateLabel = showMonth
-                  ? `${day.dayOfMonth}.${day.month}.`
-                  : String(day.dayOfMonth);
+                const dateLabel = String(day.dayOfMonth);
 
                 return (
                   <button
@@ -484,7 +481,7 @@ export function LifterInsightsView({
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <TrendingUp className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Liikkeiden trendit</h3>
+            <h3 className="text-sm font-extrabold">Liikkeiden trendit (Arvioitu 1RM)</h3>
           </div>
           <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
             Napauta avataksesi
