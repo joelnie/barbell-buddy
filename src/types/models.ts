@@ -128,6 +128,7 @@ export interface DataStore {
     targetExerciseId: string,
     newName: string,
     actingLifterId: string,
+    newBodyGroup?: ExerciseGroup,
   ): Promise<Exercise>;
   deleteExercise(targetExerciseId: string, actingLifterId: string): Promise<void>;
   verifyAdminPin(pin: string): Promise<boolean>;

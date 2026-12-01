@@ -1772,4 +1772,58 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     store.dispose();
   });
+
+  it('allows only Joel (admin) to change an exercise body group in Asetukset', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-admin-edit-body-group' });
+    await store.initialize();
+
+    const custom = await store.addExercise({
+      name: 'Pallof-punnerrus',
+      category: 'machine',
+      bodyGroup: 'upper', // initially misclassified
+    });
+
+    // Non-admin Julie cannot change bodyGroup via store
+    await expect(
+      store.renameExercise(custom.id, custom.name, 'lifter-julie', 'core'),
+    ).rejects.toThrow(/Vain Joel/i);
+
+    localStorage.setItem('edit-group-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="edit-group-user" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Asetukset/i }));
+    await user.click(
+      screen.getByRole('button', { name: /Muokkaa liikkeen Pallof-punnerrus nimeä/i }),
+    );
+
+    const groupPicker = screen.getByRole('group', { name: 'Ryhmä liikkeelle Pallof-punnerrus' });
+    expect(within(groupPicker).getByRole('button', { name: 'Yläkroppa' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // Reclassify to Keskikroppa and save
+    await user.click(within(groupPicker).getByRole('button', { name: 'Keskikroppa' }));
+    await user.click(
+      screen.getByRole('button', { name: /Tallenna liikkeen Pallof-punnerrus nimi/i }),
+    );
+
+    expect(
+      await screen.findByText(/Liike päivitetty: Pallof-punnerrus \(Keskikroppa\)/i),
+    ).toBeInTheDocument();
+    expect(store.getSnapshot().exercises.find((e) => e.id === custom.id)?.bodyGroup).toBe('core');
+
+    // Verify it now appears under Keskikroppa in Kehitys
+    await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
+    const progressGroupBar = await screen.findByRole('group', { name: 'Kehityksen liikeryhmä' });
+    await user.click(within(progressGroupBar).getByRole('button', { name: 'Keskikroppa' }));
+    expect(
+      within(screen.getByLabelText('Kehityksen liike'))
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['Pallof-punnerrus']);
+
+    store.dispose();
+  });
 });
