@@ -28,7 +28,7 @@ create table if not exists public.admin_config (
 create table if not exists public.exercises (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  category text not null check (category in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine')),
+  category text not null check (category in ('pullup', 'barbell', 'smith', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine')),
   body_group text not null default 'upper' check (body_group in ('upper', 'lower', 'core')),
   is_builtin boolean not null default false,
   sort_order int not null default 100,
@@ -90,7 +90,7 @@ end $$;
 
 alter table public.exercises
   add constraint exercises_category_check
-  check (category in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine'));
+  check (category in ('pullup', 'barbell', 'smith', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine'));
 
 alter table public.exercises
   add constraint exercises_body_group_check
@@ -518,7 +518,7 @@ begin
   end if;
 
   v_cat := btrim(coalesce(new_category, ''));
-  if v_cat not in ('pullup', 'barbell', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine') then
+  if v_cat not in ('pullup', 'barbell', 'smith', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine') then
     raise exception 'Virheellinen liikkeen kategoria.';
   end if;
 

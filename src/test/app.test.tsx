@@ -2148,4 +2148,66 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     store.dispose();
   });
+
+  it('supports Smith weight type with Tanko = 0 kg slider label, 0–140 kg stops, and plain kg formatting', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-smith-weight-type' });
+    await store.initialize();
+
+    localStorage.setItem('smith-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="smith-user" />);
+
+    await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
+    await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
+
+    // Quick-add a Smith exercise in Treeni
+    await user.click(screen.getByRole('button', { name: '+ Uusi liike' }));
+    await user.type(screen.getByLabelText('Uuden liikkeen nimi'), 'Smith-penkki');
+    const quickCategorySelect = screen.getByLabelText('Uuden liikkeen tyyppi');
+    expect(
+      within(quickCategorySelect).getByRole('option', { name: 'Smith (tanko = 0 kg)' }),
+    ).toBeInTheDocument();
+    await user.selectOptions(quickCategorySelect, 'smith');
+    await user.click(
+      within(screen.getByRole('group', { name: 'Uuden liikkeen ryhmä' })).getByRole('button', {
+        name: 'Yläkroppa',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Tallenna liike' }));
+
+    // Slider options for Smith: 0..140 kg in 2.5 kg steps, default 20 kg x 8 reps
+    const smithExercise = store.getSnapshot().exercises.find((e) => e.name === 'Smith-penkki')!;
+    expect(smithExercise.category).toBe('smith');
+    const rawStops = getRawWeightOptionsForExercise(smithExercise);
+    expect(rawStops[0]).toBe(0);
+    expect(rawStops[1]).toBe(2.5);
+    expect(rawStops[rawStops.length - 1]).toBe(140);
+
+    const weightSlider = screen.getByRole('slider', { name: 'Paino (Tanko = 0 kg)' });
+    const repsSlider = screen.getByRole('slider', { name: 'Toistot' });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '20 kg');
+    expect(repsSlider).toHaveAttribute('aria-valuetext', '8 toistoa');
+
+    // Log 0 kg (empty bar) -> plain "0 kg" without "+" sign
+    fireEvent.change(weightSlider, { target: { value: '0' } });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '0 kg');
+    await user.click(screen.getByRole('button', { name: /Lisää sarja \(Joel\)/i }));
+    expect(await screen.findByText('0 kg × 8 toistoa')).toBeInTheDocument();
+
+    // Log 40 kg (index 16) -> plain "40 kg" without "+" sign
+    fireEvent.change(weightSlider, { target: { value: '16' } });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '40 kg');
+    await user.click(screen.getByRole('button', { name: /Lisää sarja \(Joel\)/i }));
+    expect(await screen.findByText('40 kg × 8 toistoa')).toBeInTheDocument();
+
+    // Verify Asetukset shows Smith option in category select and in exercise list
+    await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
+    const settingsCategorySelect = screen.getByLabelText('Hallittavan uuden liikkeen kategoria');
+    expect(
+      within(settingsCategorySelect).getByRole('option', { name: 'Smith (tanko = 0 kg)' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Yläkroppa · Smith \(tanko = 0 kg\)/i)).toBeInTheDocument();
+
+    store.dispose();
+  });
 });

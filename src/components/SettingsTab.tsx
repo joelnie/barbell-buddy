@@ -510,6 +510,7 @@ export function SettingsTab() {
               className="bb-input px-3 py-2 text-sm"
             >
               <option value="barbell">Levytanko (kg)</option>
+              <option value="smith">Smith (tanko = 0 kg)</option>
               <option value="dumbbell">Käsipaino (x2) (kg / kp)</option>
               <option value="dumbbell_single">Käsipaino (x1) (kg)</option>
               <option value="machine">Laite / Talja (kg)</option>
@@ -584,9 +585,11 @@ export function SettingsTab() {
                     ? 'Käsipaino (x1) (kg)'
                     : ex.category === 'barbell'
                       ? 'Levytanko (kg)'
-                      : ex.category === 'machine'
-                        ? 'Laite / Talja (kg)'
-                        : 'Kehonpaino (toistot)';
+                      : ex.category === 'smith'
+                        ? 'Smith (tanko = 0 kg)'
+                        : ex.category === 'machine'
+                          ? 'Laite / Talja (kg)'
+                          : 'Kehonpaino (toistot)';
 
             if (isRenaming) {
               return (

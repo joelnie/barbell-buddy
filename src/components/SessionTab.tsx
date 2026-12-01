@@ -1010,6 +1010,7 @@ export function SessionTab() {
                   className="bb-input px-3 py-2 text-sm"
                 >
                   <option value="barbell">Levytanko (kg)</option>
+                  <option value="smith">Smith (tanko = 0 kg)</option>
                   <option value="dumbbell">Käsipaino (x2) (kg / kp)</option>
                   <option value="dumbbell_single">Käsipaino (x1) (kg)</option>
                   <option value="machine">Laite / Talja (kg)</option>
@@ -1106,12 +1107,14 @@ export function SessionTab() {
             <VerticalDiscreteSlider
               id="set-weight-slider"
               label={
-                selectedExercise &&
-                (selectedExercise.category === 'dumbbell' ||
-                  (selectedExercise.category !== 'dumbbell_single' &&
-                    isInclineDumbbellBenchExercise(selectedExercise)))
-                  ? 'Paino (x2)'
-                  : 'Paino'
+                selectedExercise?.category === 'smith'
+                  ? 'Paino (Tanko = 0 kg)'
+                  : selectedExercise &&
+                      (selectedExercise.category === 'dumbbell' ||
+                        (selectedExercise.category !== 'dumbbell_single' &&
+                          isInclineDumbbellBenchExercise(selectedExercise)))
+                    ? 'Paino (x2)'
+                    : 'Paino'
               }
               stops={weightStops}
               selectedIndex={weightIndex}
