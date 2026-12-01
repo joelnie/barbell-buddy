@@ -323,12 +323,28 @@ export function computeProgressionByLifter(params: {
   return { seriesByLifter, prsByLifter, yAxisUnit };
 }
 
+export type WorkoutDayFocus = 'none' | 'upper' | 'lower' | 'core' | 'full_body';
+
 export interface HeatmapDay {
   date: string;
+  dayOfMonth: number;
+  month: number;
   setsCount: number;
   exerciseNames: string[];
   isFuture: boolean;
-  intensity: 0 | 1 | 2 | 3 | 4;
+  isToday: boolean;
+  focus: WorkoutDayFocus;
+  bodyGroupCounts: {
+    upper: number;
+    lower: number;
+    core: number;
+  };
+}
+
+export interface HeatmapWeekRow {
+  weekStart: string;
+  isoWeek: number;
+  days: HeatmapDay[];
 }
 
 export interface WeeklyBodyGroupSets {
@@ -357,7 +373,7 @@ export interface LifterInsights {
   sessionsLast30Days: number;
   totalSets: number;
   currentWeekStreak: number;
-  heatmapWeeks: HeatmapDay[][];
+  heatmapWeeks: HeatmapWeekRow[];
   weeklyBodyGroupSets: WeeklyBodyGroupSets[];
   bodyGroupTotals: {
     upper: number;
@@ -368,12 +384,47 @@ export interface LifterInsights {
   exerciseSparklines: ExerciseSparkline[];
 }
 
+export function classifyWorkoutDayFocus(params: {
+  upper: number;
+  lower: number;
+  core: number;
+  hasSession?: boolean;
+}): WorkoutDayFocus {
+  const { upper, lower, core, hasSession = false } = params;
+  const total = upper + lower + core;
+  if (total === 0) {
+    return hasSession ? 'full_body' : 'none';
+  }
+  const upperShare = upper / total;
+  const lowerShare = lower / total;
+  const coreShare = core / total;
+
+  if (upperShare > 0.75) return 'upper';
+  if (lowerShare > 0.75) return 'lower';
+  if (coreShare > 0.75) return 'core';
+  if (upperShare > 0.3 && lowerShare > 0.3) return 'full_body';
+
+  // Fallback for mixed sessions without >30% of both upper & lower (e.g. 60% upper + 40% core)
+  if (upper > lower && upper > core) return 'upper';
+  if (lower > upper && lower > core) return 'lower';
+  if (core > upper && core > lower) return 'core';
+  return 'full_body';
+}
+
 function getMondayOfWeek(date: Date): Date {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
   const day = d.getDay(); // 0 = Sun, 1 = Mon, ...
   const diff = day === 0 ? -6 : 1 - day;
   d.setDate(d.getDate() + diff);
   return d;
+}
+
+function getIsoWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil(((d.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
 }
 
 function formatDayMonthShort(date: Date): string {
@@ -395,7 +446,7 @@ export function computeLifterInsights(params: {
     exercises,
     lifterId,
     now = new Date(),
-    heatmapWeekCount = 12,
+    heatmapWeekCount = 4,
     weeklyBarWeekCount = 8,
   } = params;
 
@@ -453,47 +504,59 @@ export function computeLifterInsights(params: {
     checkMonday.setDate(checkMonday.getDate() - 7);
   }
 
-  // Consistency heatmap: last N weeks (Mon -> Sun)
+  // Consistency calendar: current week + previous (N - 1) weeks (rows = weeks, cols = Mon..Sun)
   const firstHeatmapMonday = new Date(currentMonday);
   firstHeatmapMonday.setDate(firstHeatmapMonday.getDate() - (heatmapWeekCount - 1) * 7);
 
-  const heatmapWeeks: HeatmapDay[][] = [];
+  const heatmapWeeks: HeatmapWeekRow[] = [];
   for (let w = 0; w < heatmapWeekCount; w++) {
+    const weekMonday = new Date(firstHeatmapMonday);
+    weekMonday.setDate(firstHeatmapMonday.getDate() + w * 7);
     const weekDays: HeatmapDay[] = [];
     for (let d = 0; d < 7; d++) {
-      const cellDate = new Date(firstHeatmapMonday);
-      cellDate.setDate(firstHeatmapMonday.getDate() + w * 7 + d);
+      const cellDate = new Date(weekMonday);
+      cellDate.setDate(weekMonday.getDate() + d);
       const dateStr = formatLocalDateYmd(cellDate);
       const isFuture = dateStr > todayStr;
+      const isToday = dateStr === todayStr;
       const daySets = setsByDate.get(dateStr) ?? [];
       const setsCount = daySets.length;
       const hasSession = activeDates.has(dateStr);
 
-      const exerciseNames = Array.from(
-        new Set(
-          daySets
-            .map((st) => exerciseMap.get(st.exerciseId)?.name)
-            .filter((n): n is string => Boolean(n)),
-        ),
-      );
-
-      let intensity: 0 | 1 | 2 | 3 | 4 = 0;
-      if (!isFuture) {
-        if (setsCount >= 16) intensity = 4;
-        else if (setsCount >= 10) intensity = 3;
-        else if (setsCount >= 5) intensity = 2;
-        else if (setsCount >= 1 || hasSession) intensity = 1;
+      const bodyGroupCounts = { upper: 0, lower: 0, core: 0 };
+      const exerciseNameSet = new Set<string>();
+      for (const st of daySets) {
+        const ex = exerciseMap.get(st.exerciseId);
+        if (ex) {
+          bodyGroupCounts[ex.bodyGroup] += 1;
+          exerciseNameSet.add(ex.name);
+        }
       }
+
+      const focus: WorkoutDayFocus = isFuture
+        ? 'none'
+        : classifyWorkoutDayFocus({
+            ...bodyGroupCounts,
+            hasSession,
+          });
 
       weekDays.push({
         date: dateStr,
+        dayOfMonth: cellDate.getDate(),
+        month: cellDate.getMonth() + 1,
         setsCount,
-        exerciseNames,
+        exerciseNames: Array.from(exerciseNameSet),
         isFuture,
-        intensity,
+        isToday,
+        focus,
+        bodyGroupCounts,
       });
     }
-    heatmapWeeks.push(weekDays);
+    heatmapWeeks.push({
+      weekStart: formatLocalDateYmd(weekMonday),
+      isoWeek: getIsoWeekNumber(weekMonday),
+      days: weekDays,
+    });
   }
 
   // Weekly sets by body group: last M weeks
