@@ -46,6 +46,7 @@ export function SettingsTab() {
   const [confirmDeleteExerciseId, setConfirmDeleteExerciseId] = useState<string | null>(null);
   const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
   const [renameExerciseInput, setRenameExerciseInput] = useState('');
+  const [renameExerciseBodyGroup, setRenameExerciseBodyGroup] = useState<ExerciseGroup>('upper');
   const [isDeletedDropdownOpen, setIsDeletedDropdownOpen] = useState<boolean>(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
@@ -126,18 +127,25 @@ export function SettingsTab() {
     if (!mainUser) return;
     setExerciseError(null);
     setExerciseMessage(null);
+    const previous = exerciseMap.get(targetExerciseId);
     try {
       const updated = await store.renameExercise(
         targetExerciseId,
         renameExerciseInput,
         mainUser.id,
+        renameExerciseBodyGroup,
       );
       setRenamingExerciseId(null);
       setRenameExerciseInput('');
-      setExerciseMessage(`Liikkeen nimi päivitetty: ${updated.name}`);
+      const groupChanged = previous && previous.bodyGroup !== updated.bodyGroup;
+      setExerciseMessage(
+        groupChanged
+          ? `Liike päivitetty: ${updated.name} (${getExerciseGroupLabel(updated.bodyGroup)})`
+          : `Liikkeen nimi päivitetty: ${updated.name}`,
+      );
     } catch (err) {
       setExerciseError(
-        err instanceof Error ? err.message : 'Liikkeen nimen muokkaus epäonnistui.',
+        err instanceof Error ? err.message : 'Liikkeen muokkaus epäonnistui.',
       );
     }
   };
@@ -480,7 +488,7 @@ export function SettingsTab() {
           <div>
             <h2 className="text-base font-extrabold">Hallitse liikkeitä</h2>
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Kuka tahansa voi lisätä uusia liikkeitä. Vain Joel voi muokata nimiä tai poistaa niitä.
+              Kuka tahansa voi lisätä uusia liikkeitä. Vain Joel voi muokata tai poistaa niitä.
             </p>
           </div>
         </div>
@@ -598,6 +606,36 @@ export function SettingsTab() {
                     className="bb-input w-full px-3 py-1.5 text-sm font-bold"
                     autoFocus
                   />
+                  <div>
+                    <span
+                      className="mb-1 block text-[11px] font-bold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Liikeryhmä
+                    </span>
+                    <div
+                      className="grid grid-cols-3 gap-1.5"
+                      role="group"
+                      aria-label={`Ryhmä liikkeelle ${ex.name}`}
+                    >
+                      {EXERCISE_GROUP_OPTIONS.map((group) => {
+                        const active = renameExerciseBodyGroup === group.id;
+                        return (
+                          <button
+                            key={group.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setRenameExerciseBodyGroup(group.id)}
+                            className={`rounded-lg py-1.5 text-xs font-bold transition ${
+                              active ? 'bb-pill-active' : 'bb-pill-idle'
+                            }`}
+                          >
+                            {group.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       Päivittyy myös kaikkiin aiempiin treeneihin
@@ -672,6 +710,7 @@ export function SettingsTab() {
                             setExerciseMessage(null);
                             setRenamingExerciseId(ex.id);
                             setRenameExerciseInput(ex.name);
+                            setRenameExerciseBodyGroup(ex.bodyGroup);
                           }}
                           aria-label={`Muokkaa liikkeen ${ex.name} nimeä`}
                           className="rounded-lg p-1.5 transition hover:opacity-80"

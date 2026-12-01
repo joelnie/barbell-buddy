@@ -710,16 +710,39 @@ export class SupabaseRealtimeStore implements DataStore {
     targetExerciseId: string,
     newName: string,
     actingLifterId: string,
+    newBodyGroup?: ExerciseGroup,
   ): Promise<Exercise> {
     const trimmed = newName.trim();
     if (!trimmed) throw new Error('Anna liikkeen nimi.');
+    if (newBodyGroup !== undefined && !isValidExerciseGroup(newBodyGroup)) {
+      throw new Error('Virheellinen liikeryhmä.');
+    }
 
+    const existing = this.snapshot.exercises.find((e) => e.id === targetExerciseId);
     const { error } = await this.client.rpc('admin_rename_exercise', {
       target_exercise_id: targetExerciseId,
       new_name: trimmed,
       acting_lifter_id: actingLifterId,
+      new_body_group: newBodyGroup ?? null,
     });
-    if (error) throw new Error(error.message);
+
+    if (error?.code === 'PGRST202') {
+      const groupChanged =
+        newBodyGroup !== undefined && existing && existing.bodyGroup !== newBodyGroup;
+      if (groupChanged) {
+        throw new Error(
+          'Liikeryhmän muokkaus vaatii Supabase-migraation (20261201_admin_edit_exercise_body_group.sql).',
+        );
+      }
+      const legacyRes = await this.client.rpc('admin_rename_exercise', {
+        target_exercise_id: targetExerciseId,
+        new_name: trimmed,
+        acting_lifter_id: actingLifterId,
+      });
+      if (legacyRes.error) throw new Error(legacyRes.error.message);
+    } else if (error) {
+      throw new Error(error.message);
+    }
 
     await this.refresh();
     const updated = this.snapshot.exercises.find((e) => e.id === targetExerciseId);

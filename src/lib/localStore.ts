@@ -687,16 +687,21 @@ export class LocalRealtimeStore implements DataStore {
     targetExerciseId: string,
     newName: string,
     actingLifterId: string,
+    newBodyGroup?: ExerciseGroup,
   ): Promise<Exercise> {
     const data = this.readFromStorage();
     const actor = data.lifters.find((l) => !l.deletedAt && l.id === actingLifterId);
     if (!actor?.isAdmin) {
-      throw new Error('Vain Joel (ylläpitäjä) voi muokata liikkeiden nimiä.');
+      throw new Error('Vain Joel (ylläpitäjä) voi muokata liikkeitä.');
     }
 
     const trimmed = newName.trim();
     if (!trimmed) {
       throw new Error('Anna liikkeen nimi.');
+    }
+
+    if (newBodyGroup !== undefined && !isValidExerciseGroup(newBodyGroup)) {
+      throw new Error('Virheellinen liikeryhmä.');
     }
 
     const existing = data.exercises.find((e) => !e.deletedAt && e.id === targetExerciseId);
@@ -720,6 +725,7 @@ export class LocalRealtimeStore implements DataStore {
     const updated: Exercise = {
       ...existing,
       name: trimmed,
+      bodyGroup: newBodyGroup ?? existing.bodyGroup,
     };
 
     this.persistAndBroadcast({

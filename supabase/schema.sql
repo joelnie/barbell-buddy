@@ -380,10 +380,13 @@ begin
 end;
 $$;
 
+drop function if exists public.admin_rename_exercise(uuid, text, uuid);
+
 create or replace function public.admin_rename_exercise(
   target_exercise_id uuid,
   new_name text,
-  acting_lifter_id uuid
+  acting_lifter_id uuid,
+  new_body_group text default null
 )
 returns void
 language plpgsql
@@ -393,18 +396,24 @@ as $$
 declare
   actor_is_admin boolean;
   trimmed_name text;
+  v_group text;
 begin
   select is_admin into actor_is_admin
   from public.lifters
   where id = acting_lifter_id and deleted_at is null;
 
   if coalesce(actor_is_admin, false) is not true then
-    raise exception 'Vain Joel (ylläpitäjä) voi muokata liikkeiden nimiä.';
+    raise exception 'Vain Joel (ylläpitäjä) voi muokata liikkeitä.';
   end if;
 
   trimmed_name := btrim(coalesce(new_name, ''));
   if trimmed_name = '' then
     raise exception 'Anna liikkeen nimi.';
+  end if;
+
+  v_group := nullif(btrim(coalesce(new_body_group, '')), '');
+  if v_group is not null and v_group not in ('upper', 'lower', 'core') then
+    raise exception 'Virheellinen liikeryhmä.';
   end if;
 
   if exists (
@@ -418,7 +427,8 @@ begin
   end if;
 
   update public.exercises
-  set name = trimmed_name
+  set name = trimmed_name,
+      body_group = coalesce(v_group, body_group)
   where id = target_exercise_id and deleted_at is null;
 
   if not found then
@@ -559,7 +569,7 @@ grant execute on function public.verify_admin_pin(text) to authenticated;
 grant execute on function public.admin_delete_lifter(uuid, uuid) to authenticated;
 grant execute on function public.admin_delete_exercise(uuid, uuid) to authenticated;
 grant execute on function public.admin_restore_session(uuid, uuid) to authenticated;
-grant execute on function public.admin_rename_exercise(uuid, text, uuid) to authenticated;
+grant execute on function public.admin_rename_exercise(uuid, text, uuid, text) to authenticated;
 grant execute on function public.add_or_restore_lifter(text, text) to authenticated;
 grant execute on function public.add_or_restore_exercise(text, text, text) to authenticated;
 
