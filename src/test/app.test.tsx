@@ -11,7 +11,11 @@ import {
   localizeExerciseName,
 } from '../lib/finnish';
 import { STARTER_EXERCISES } from '../lib/seedData';
-import { computeLifterInsights, computeProgressionByLifter } from '../lib/metrics';
+import {
+  classifyWorkoutDayFocus,
+  computeLifterInsights,
+  computeProgressionByLifter,
+} from '../lib/metrics';
 import {
   getRawWeightOptionsForExercise,
   getRepsSliderStops,
@@ -1594,7 +1598,14 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     });
     await store.endSession(s.id);
 
-    // Verify pure computation
+    // Verify focus classification rules (>75% single group, >30% both upper & lower -> full_body)
+    expect(classifyWorkoutDayFocus({ upper: 4, lower: 1, core: 0 })).toBe('upper');
+    expect(classifyWorkoutDayFocus({ upper: 0, lower: 4, core: 1 })).toBe('lower');
+    expect(classifyWorkoutDayFocus({ upper: 1, lower: 0, core: 4 })).toBe('core');
+    expect(classifyWorkoutDayFocus({ upper: 2, lower: 2, core: 1 })).toBe('full_body');
+    expect(classifyWorkoutDayFocus({ upper: 0, lower: 0, core: 0 })).toBe('none');
+
+    // Verify pure computation (4-week calendar: current week + 3 previous weeks)
     const snap = store.getSnapshot();
     const insights = computeLifterInsights({
       sessions: snap.sessions,
@@ -1605,6 +1616,8 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(insights.totalSessions).toBe(1);
     expect(insights.totalSets).toBe(2);
     expect(insights.currentWeekStreak).toBe(1);
+    expect(insights.heatmapWeeks).toHaveLength(4);
+    expect(insights.heatmapWeeks.every((w) => w.days.length === 7)).toBe(true);
     expect(insights.bodyGroupTotals.upper).toBe(1);
     expect(insights.bodyGroupTotals.lower).toBe(1);
     expect(insights.exerciseSparklines).toHaveLength(2);
@@ -1616,14 +1629,21 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     // Switch to Oma näkymä
     await user.click(screen.getByRole('button', { name: /Oma näkymä/i }));
-    expect(await screen.findByTestId('consistency-heatmap')).toBeInTheDocument();
+    const calendar = await screen.findByTestId('consistency-heatmap');
+    expect(calendar).toBeInTheDocument();
+    expect(within(calendar).getByText('Ma')).toBeInTheDocument();
+    expect(within(calendar).getByText('Su')).toBeInTheDocument();
     expect(screen.getByTestId('body-group-chart')).toBeInTheDocument();
     expect(screen.getByTestId('exercise-sparklines')).toBeInTheDocument();
 
-    // Tap today's cell in the heatmap -> shows day detail
-    const todayCell = screen.getByRole('button', { name: new RegExp(`${todayStr}: 2 sarjaa`) });
+    // Tap today's cell in the calendar -> classified as Koko kroppa (50% upper, 50% lower)
+    const todayCell = within(calendar).getByRole('button', {
+      name: new RegExp(`${todayStr}: Koko kroppa, 2 sarjaa`),
+    });
+    expect(todayCell).toHaveAttribute('data-focus', 'full_body');
     await user.click(todayCell);
     const dayDetail = await screen.findByTestId('heatmap-day-detail');
+    expect(within(dayDetail).getByText(/Koko kroppa/i)).toBeInTheDocument();
     expect(within(dayDetail).getByText(/2 sarjaa/i)).toBeInTheDocument();
     expect(within(dayDetail).getByText(/Kyykky/i)).toBeInTheDocument();
 

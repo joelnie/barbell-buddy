@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Activity, BarChart3, Flame, TrendingUp } from 'lucide-react';
+import { BarChart3, CalendarDays, Flame, TrendingUp } from 'lucide-react';
 import { getExerciseGroupLabel } from '../lib/finnish';
 import {
   computeLifterInsights,
@@ -7,6 +7,7 @@ import {
   parseLocalDateMs,
   type HeatmapDay,
   type WeeklyBodyGroupSets,
+  type WorkoutDayFocus,
 } from '../lib/metrics';
 import type { Exercise, Lifter, PullupMode, WorkoutSession, WorkoutSet } from '../types/models';
 
@@ -16,22 +17,17 @@ const BODY_GROUP_COLORS = {
   core: '#a855f7',
 } as const;
 
-const WEEKDAY_LABELS = ['Ma', '', 'Ke', '', 'Pe', '', 'Su'] as const;
+const WORKOUT_FOCUS_META: Record<
+  Exclude<WorkoutDayFocus, 'none'>,
+  { label: string; color: string; textColor: string }
+> = {
+  upper: { label: 'Yläkroppa', color: '#38bdf8', textColor: '#082f49' },
+  lower: { label: 'Alakroppa', color: '#f97316', textColor: '#ffffff' },
+  core: { label: 'Keskikroppa', color: '#a855f7', textColor: '#ffffff' },
+  full_body: { label: 'Koko kroppa', color: '#22c55e', textColor: '#052e16' },
+};
 
-const FINNISH_MONTH_ABBR = [
-  'tammi',
-  'helmi',
-  'maalis',
-  'huhti',
-  'touko',
-  'kesä',
-  'heinä',
-  'elo',
-  'syys',
-  'loka',
-  'marras',
-  'joulu',
-] as const;
+const WEEKDAY_HEADERS = ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'] as const;
 
 interface LifterInsightsViewProps {
   lifters: Lifter[];
@@ -41,21 +37,6 @@ interface LifterInsightsViewProps {
   sets: WorkoutSet[];
   exercises: Exercise[];
   onInspectExercise: (exercise: Exercise, lifterId: string, pullupMode?: PullupMode) => void;
-}
-
-function getHeatmapCellOpacity(intensity: HeatmapDay['intensity']): number {
-  switch (intensity) {
-    case 0:
-      return 0;
-    case 1:
-      return 0.28;
-    case 2:
-      return 0.52;
-    case 3:
-      return 0.78;
-    case 4:
-      return 1;
-  }
 }
 
 export function LifterInsightsView({
@@ -82,7 +63,7 @@ export function LifterInsightsView({
       sets,
       exercises,
       lifterId: selectedLifter.id,
-      heatmapWeekCount: 12,
+      heatmapWeekCount: 4,
       weeklyBarWeekCount: 8,
     });
   }, [sessions, sets, exercises, selectedLifter]);
@@ -92,22 +73,6 @@ export function LifterInsightsView({
   }
 
   const accentColor = selectedLifter.avatarColor || 'var(--accent)';
-
-  // Compute month labels for the heatmap columns
-  const monthLabels: { col: number; label: string }[] = [];
-  let lastMonth = -1;
-  insights.heatmapWeeks.forEach((week, colIdx) => {
-    const firstNonFuture = week.find((d) => !d.isFuture) ?? week[0];
-    if (!firstNonFuture) return;
-    const monthIdx = Number(firstNonFuture.date.slice(5, 7)) - 1;
-    if (monthIdx !== lastMonth && monthIdx >= 0 && monthIdx < 12) {
-      // Avoid cramming two labels right next to each other
-      if (monthLabels.length === 0 || colIdx - monthLabels[monthLabels.length - 1].col >= 2) {
-        monthLabels.push({ col: colIdx, label: FINNISH_MONTH_ABBR[monthIdx] });
-      }
-      lastMonth = monthIdx;
-    }
-  });
 
   // Stacked bar chart geometry
   const barChartW = 340;
@@ -206,122 +171,121 @@ export function LifterInsightsView({
         </div>
       </section>
 
-      {/* Consistency Heatmap */}
+      {/* 4-Week Workout Activity Calendar */}
       <section className="bb-widget p-4" data-testid="consistency-heatmap">
         <div className="mb-3 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Activity className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Treeniaktiivisuus (12 vk)</h3>
+            <CalendarDays className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
+            <h3 className="text-sm font-extrabold">Treeniaktiivisuus (4 vk)</h3>
           </div>
           <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
             Napauta päivää
           </span>
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="min-w-[290px]">
-            {/* Month labels row */}
-            <div className="mb-1 flex items-center pl-6">
-              <div className="relative h-3.5 flex-1">
-                {monthLabels.map((m) => (
-                  <span
-                    key={`${m.col}-${m.label}`}
-                    className="absolute text-[9.5px] font-semibold capitalize"
+        <div className="space-y-1.5">
+          {/* X-axis: Weekdays */}
+          <div className="grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] items-center gap-1.5">
+            <span className="text-[10px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
+              Vko
+            </span>
+            {WEEKDAY_HEADERS.map((dayName) => (
+              <div
+                key={dayName}
+                className="text-center text-[10px] font-bold"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {dayName}
+              </div>
+            ))}
+          </div>
+
+          {/* Y-axis: Weeks (oldest -> current week) */}
+          {insights.heatmapWeeks.map((week, rowIdx) => (
+            <div
+              key={week.weekStart}
+              className="grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] items-center gap-1.5"
+            >
+              <span
+                className="text-[10px] font-bold tabular-nums"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                vk {week.isoWeek}
+              </span>
+
+              {week.days.map((day, colIdx) => {
+                const isSelected = selectedDay?.date === day.date;
+                const focusMeta =
+                  day.focus !== 'none' ? WORKOUT_FOCUS_META[day.focus] : null;
+                const showMonth = (rowIdx === 0 && colIdx === 0) || day.dayOfMonth === 1;
+                const dateLabel = showMonth
+                  ? `${day.dayOfMonth}.${day.month}.`
+                  : String(day.dayOfMonth);
+
+                return (
+                  <button
+                    key={day.date}
+                    type="button"
+                    disabled={day.isFuture}
+                    data-focus={day.focus}
+                    aria-label={`${day.date}: ${
+                      focusMeta ? `${focusMeta.label}, ` : ''
+                    }${day.setsCount} sarjaa`}
+                    onClick={() =>
+                      setSelectedDay((prev) => (prev?.date === day.date ? null : day))
+                    }
+                    className="flex h-9 w-full items-center justify-center rounded-lg text-[11px] font-bold tabular-nums transition disabled:opacity-30"
                     style={{
-                      left: `${(m.col / insights.heatmapWeeks.length) * 100}%`,
-                      color: 'var(--text-muted)',
+                      backgroundColor: focusMeta ? focusMeta.color : 'var(--bg-input)',
+                      color: focusMeta ? focusMeta.textColor : 'var(--text-muted)',
+                      border: isSelected
+                        ? '2px solid var(--text-primary)'
+                        : day.isToday
+                          ? '2px solid var(--accent)'
+                          : '1px solid var(--border-subtle)',
                     }}
                   >
-                    {m.label}
-                  </span>
-                ))}
-              </div>
+                    {dateLabel}
+                  </button>
+                );
+              })}
             </div>
+          ))}
+        </div>
 
-            {/* Heatmap Grid */}
-            <div className="flex gap-1.5">
-              {/* Weekday labels */}
-              <div className="grid grid-rows-7 gap-1 pt-0.5 text-[9px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-                {WEEKDAY_LABELS.map((lbl, idx) => (
-                  <div key={idx} className="flex h-4 items-center justify-end pr-0.5 leading-none">
-                    {lbl}
-                  </div>
-                ))}
-              </div>
-
-              {/* Week columns */}
-              <div className="grid flex-1 grid-cols-12 gap-1">
-                {insights.heatmapWeeks.map((week, wIdx) => (
-                  <div key={wIdx} className="grid grid-rows-7 gap-1">
-                    {week.map((day) => {
-                      const isSelected = selectedDay?.date === day.date;
-                      const opacity = getHeatmapCellOpacity(day.intensity);
-                      return (
-                        <button
-                          key={day.date}
-                          type="button"
-                          disabled={day.isFuture}
-                          aria-label={`${day.date}: ${day.setsCount} sarjaa`}
-                          onClick={() =>
-                            setSelectedDay((prev) => (prev?.date === day.date ? null : day))
-                          }
-                          className="relative h-4 w-full rounded-[4px] transition disabled:opacity-25"
-                          style={{
-                            backgroundColor: 'var(--bg-input)',
-                            border: isSelected
-                              ? '1.5px solid var(--text-primary)'
-                              : '1px solid var(--border-subtle)',
-                          }}
-                        >
-                          {opacity > 0 && (
-                            <span
-                              className="pointer-events-none absolute inset-0 rounded-[3px]"
-                              style={{
-                                backgroundColor: accentColor,
-                                opacity,
-                              }}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Legend */}
-            <div className="mt-2.5 flex items-center justify-end gap-1.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-              <span>Vähemmän</span>
-              {([0, 1, 2, 3, 4] as const).map((lvl) => (
+        {/* Focus Legend */}
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
+          {(['upper', 'lower', 'core', 'full_body'] as const).map((focusKey) => {
+            const meta = WORKOUT_FOCUS_META[focusKey];
+            return (
+              <div key={focusKey} className="inline-flex items-center gap-1.5 font-semibold">
                 <span
-                  key={lvl}
-                  className="relative inline-block h-2.5 w-2.5 rounded-[3px]"
-                  style={{
-                    backgroundColor: 'var(--bg-input)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  {lvl > 0 && (
-                    <span
-                      className="absolute inset-0 rounded-[2px]"
-                      style={{
-                        backgroundColor: accentColor,
-                        opacity: getHeatmapCellOpacity(lvl),
-                      }}
-                    />
-                  )}
-                </span>
-              ))}
-              <span>Enemmän</span>
-            </div>
-          </div>
+                  className="h-2.5 w-2.5 rounded-sm"
+                  style={{ backgroundColor: meta.color }}
+                />
+                <span style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
+              </div>
+            );
+          })}
         </div>
 
         {selectedDay && (
           <div className="bb-subcard mt-2.5 px-3 py-2 text-xs" data-testid="heatmap-day-detail">
             <div className="flex items-center justify-between gap-2 font-bold">
-              <span>{selectedDay.date}</span>
+              <div className="flex items-center gap-2">
+                <span>{selectedDay.date}</span>
+                {selectedDay.focus !== 'none' && (
+                  <span
+                    className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold"
+                    style={{
+                      backgroundColor: WORKOUT_FOCUS_META[selectedDay.focus].color,
+                      color: WORKOUT_FOCUS_META[selectedDay.focus].textColor,
+                    }}
+                  >
+                    {WORKOUT_FOCUS_META[selectedDay.focus].label}
+                  </span>
+                )}
+              </div>
               <span style={{ color: 'var(--accent-text)' }}>
                 {selectedDay.setsCount} {selectedDay.setsCount === 1 ? 'sarja' : 'sarjaa'}
               </span>
