@@ -18,9 +18,13 @@ import {
 import { useApp } from '../context/AppContext';
 import { SECONDARY_ACCENT_OPTIONS, useTheme } from '../context/ThemeContext';
 import { formatTimeShort } from '../lib/dates';
-import { sortExercisesAlphabetically } from '../lib/finnish';
+import {
+  EXERCISE_GROUP_OPTIONS,
+  getExerciseGroupLabel,
+  sortExercisesAlphabetically,
+} from '../lib/finnish';
 import { AVATAR_COLOR_SWATCHES } from '../lib/seedData';
-import type { ExerciseCategory, ThemeMode } from '../types/models';
+import type { ExerciseCategory, ExerciseGroup, ThemeMode } from '../types/models';
 
 export function SettingsTab() {
   const { store, snapshot, mainUser, deletedSessions, requestSwitchMainUser } = useApp();
@@ -36,6 +40,7 @@ export function SettingsTab() {
   // Add / Rename / Remove Exercise form
   const [newExerciseName, setNewExerciseName] = useState('');
   const [newExerciseCategory, setNewExerciseCategory] = useState<ExerciseCategory>('barbell');
+  const [newExerciseBodyGroup, setNewExerciseBodyGroup] = useState<ExerciseGroup | ''>('');
   const [exerciseError, setExerciseError] = useState<string | null>(null);
   const [exerciseMessage, setExerciseMessage] = useState<string | null>(null);
   const [confirmDeleteExerciseId, setConfirmDeleteExerciseId] = useState<string | null>(null);
@@ -100,12 +105,18 @@ export function SettingsTab() {
     e.preventDefault();
     setExerciseError(null);
     setExerciseMessage(null);
+    if (!newExerciseBodyGroup) {
+      setExerciseError('Valitse liikkeen ryhmä (Yläkroppa, Alakroppa tai Keskikroppa).');
+      return;
+    }
     try {
       await store.addExercise({
         name: newExerciseName,
         category: newExerciseCategory,
+        bodyGroup: newExerciseBodyGroup,
       });
       setNewExerciseName('');
+      setNewExerciseBodyGroup('');
     } catch (err) {
       setExerciseError(err instanceof Error ? err.message : 'Liikkeen lisääminen epäonnistui.');
     }
@@ -474,7 +485,7 @@ export function SettingsTab() {
           </div>
         </div>
 
-        <form onSubmit={handleAddExercise} className="space-y-2">
+        <form onSubmit={handleAddExercise} className="space-y-2.5">
           <div className="flex flex-col gap-2 sm:flex-row">
             <input
               type="text"
@@ -498,9 +509,39 @@ export function SettingsTab() {
               <option value="pullup">Leuanveto (Kuminauha / KP / +kg)</option>
             </select>
           </div>
+          <div>
+            <span
+              className="mb-1.5 block text-xs font-bold"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              Mihin ryhmään liike kuuluu?
+            </span>
+            <div
+              className="grid grid-cols-3 gap-1.5"
+              role="group"
+              aria-label="Hallittavan uuden liikkeen ryhmä"
+            >
+              {EXERCISE_GROUP_OPTIONS.map((group) => {
+                const active = newExerciseBodyGroup === group.id;
+                return (
+                  <button
+                    key={group.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setNewExerciseBodyGroup(group.id)}
+                    className={`rounded-xl py-2 text-xs font-bold transition ${
+                      active ? 'bb-pill-active' : 'bb-pill-idle'
+                    }`}
+                  >
+                    {group.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <button
             type="submit"
-            disabled={!newExerciseName.trim()}
+            disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
             className="bb-btn-primary w-full py-2.5 text-xs"
           >
             Lisää liike
@@ -596,7 +637,7 @@ export function SettingsTab() {
                 <div className="min-w-0">
                   <div className="truncate text-sm font-bold">{ex.name}</div>
                   <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {categoryLabel}
+                    {getExerciseGroupLabel(ex.bodyGroup)} · {categoryLabel}
                   </div>
                 </div>
 

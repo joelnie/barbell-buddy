@@ -5,6 +5,7 @@ import type {
   DataStore,
   Exercise,
   ExerciseCategory,
+  ExerciseGroup,
   Lifter,
   PullupMode,
   StoreSnapshot,
@@ -14,7 +15,12 @@ import type {
 } from '../types/models';
 import { verifyAdminPinHash } from './adminAuth';
 import { computeSessionExpiryIso, formatLocalDate, isSessionActiveAt } from './dates';
-import { compareExercisesAlphabetically, localizeExerciseName } from './finnish';
+import {
+  compareExercisesAlphabetically,
+  inferExerciseBodyGroup,
+  isValidExerciseGroup,
+  localizeExerciseName,
+} from './finnish';
 import { normalizeAndValidateSet } from './metrics';
 
 interface LifterRow {
@@ -30,6 +36,7 @@ interface ExerciseRow {
   id: string;
   name: string;
   category: ExerciseCategory;
+  body_group?: ExerciseGroup | null;
   is_builtin: boolean;
   sort_order: number;
   created_at: string;
@@ -281,6 +288,9 @@ export class SupabaseRealtimeStore implements DataStore {
         id: r.id,
         name: localizeExerciseName(r.name),
         category: r.category,
+        bodyGroup: isValidExerciseGroup(r.body_group)
+          ? r.body_group
+          : inferExerciseBodyGroup(r.name, r.category),
         isBuiltin: r.is_builtin,
         sortOrder: r.sort_order,
         createdAt: r.created_at,
@@ -626,31 +636,54 @@ export class SupabaseRealtimeStore implements DataStore {
     await this.refresh();
   }
 
-  async addExercise(input: { name: string; category: ExerciseCategory }): Promise<Exercise> {
+  async addExercise(input: {
+    name: string;
+    category: ExerciseCategory;
+    bodyGroup?: ExerciseGroup;
+  }): Promise<Exercise> {
     const trimmed = input.name.trim();
     if (!trimmed) throw new Error('Anna liikkeen nimi.');
     const localizedName = localizeExerciseName(trimmed);
+    const bodyGroup = isValidExerciseGroup(input.bodyGroup)
+      ? input.bodyGroup
+      : inferExerciseBodyGroup(localizedName, input.category);
+
+    const mapRow = (r: ExerciseRow): Exercise => ({
+      id: r.id,
+      name: localizeExerciseName(r.name),
+      category: r.category,
+      bodyGroup: isValidExerciseGroup(r.body_group) ? r.body_group : bodyGroup,
+      isBuiltin: r.is_builtin,
+      sortOrder: r.sort_order,
+      createdAt: r.created_at,
+      deletedAt: null,
+    });
 
     const rpcRes = await this.client.rpc('add_or_restore_exercise', {
       new_name: localizedName,
       new_category: input.category,
+      new_body_group: bodyGroup,
     });
 
     if (!rpcRes.error && rpcRes.data) {
-      const r = rpcRes.data as ExerciseRow;
       await this.refresh();
-      return {
-        id: r.id,
-        name: localizeExerciseName(r.name),
-        category: r.category,
-        isBuiltin: r.is_builtin,
-        sortOrder: r.sort_order,
-        createdAt: r.created_at,
-        deletedAt: null,
-      };
+      return mapRow(rpcRes.data as ExerciseRow);
     }
 
-    if (rpcRes.error && rpcRes.error.code !== 'PGRST202') {
+    // Fallback to legacy 2-arg RPC signature if migration hasn't been applied yet
+    if (rpcRes.error?.code === 'PGRST202') {
+      const legacyRpcRes = await this.client.rpc('add_or_restore_exercise', {
+        new_name: localizedName,
+        new_category: input.category,
+      });
+      if (!legacyRpcRes.error && legacyRpcRes.data) {
+        await this.refresh();
+        return mapRow(legacyRpcRes.data as ExerciseRow);
+      }
+      if (legacyRpcRes.error && legacyRpcRes.error.code !== 'PGRST202') {
+        throw new Error(legacyRpcRes.error.message || 'Liikkeen lisääminen epäonnistui.');
+      }
+    } else if (rpcRes.error) {
       throw new Error(rpcRes.error.message || 'Liikkeen lisääminen epäonnistui.');
     }
 
@@ -661,6 +694,7 @@ export class SupabaseRealtimeStore implements DataStore {
       .insert({
         name: localizedName,
         category: input.category,
+        body_group: bodyGroup,
         is_builtin: false,
         sort_order: maxSort + 1,
       })
@@ -668,17 +702,8 @@ export class SupabaseRealtimeStore implements DataStore {
       .single();
 
     if (error || !data) throw new Error(error?.message ?? 'Liikkeen lisääminen epäonnistui.');
-    const r = data as ExerciseRow;
     await this.refresh();
-    return {
-      id: r.id,
-      name: localizeExerciseName(r.name),
-      category: r.category,
-      isBuiltin: r.is_builtin,
-      sortOrder: r.sort_order,
-      createdAt: r.created_at,
-      deletedAt: null,
-    };
+    return mapRow(data as ExerciseRow);
   }
 
   async renameExercise(

@@ -4,6 +4,7 @@ import type {
   DataStore,
   Exercise,
   ExerciseCategory,
+  ExerciseGroup,
   Lifter,
   StoreSnapshot,
   UpdateSetPatch,
@@ -14,6 +15,8 @@ import { verifyAdminPinHash } from './adminAuth';
 import { computeSessionExpiryIso, formatLocalDate, isSessionActiveAt } from './dates';
 import {
   compareExercisesAlphabetically,
+  inferExerciseBodyGroup,
+  isValidExerciseGroup,
   localizeExercise,
   localizeExerciseName,
 } from './finnish';
@@ -30,6 +33,7 @@ interface PersistedLocalData {
   sets: WorkoutSet[];
   migratedV2?: boolean;
   migratedV3?: boolean;
+  migratedV4?: boolean;
 }
 
 function generateId(prefix: string): string {
@@ -47,6 +51,7 @@ function createInitialPersistedData(): PersistedLocalData {
     sets: [],
     migratedV2: true,
     migratedV3: true,
+    migratedV4: true,
   };
 }
 
@@ -97,12 +102,16 @@ export class LocalRealtimeStore implements DataStore {
         Array.isArray(parsed.exercises) && parsed.exercises.length > 0
           ? parsed.exercises.map((e) => ({
               ...e,
+              bodyGroup: isValidExerciseGroup(e.bodyGroup)
+                ? e.bodyGroup
+                : inferExerciseBodyGroup(e.name, e.category),
               deletedAt: e.deletedAt ?? null,
             }))
           : createInitialPersistedData().exercises;
 
       let migratedV2 = Boolean(parsed.migratedV2);
       let migratedV3 = Boolean(parsed.migratedV3);
+      let migratedV4 = Boolean(parsed.migratedV4);
       let didMigrate = false;
 
       if (!migratedV2) {
@@ -126,6 +135,17 @@ export class LocalRealtimeStore implements DataStore {
         didMigrate = true;
       }
 
+      if (!migratedV4) {
+        exercises = exercises.map((e) => ({
+          ...e,
+          bodyGroup: isValidExerciseGroup(e.bodyGroup)
+            ? e.bodyGroup
+            : inferExerciseBodyGroup(e.name, e.category),
+        }));
+        migratedV4 = true;
+        didMigrate = true;
+      }
+
       const normalizedData: PersistedLocalData = {
         lifters,
         exercises,
@@ -135,6 +155,7 @@ export class LocalRealtimeStore implements DataStore {
         sets: Array.isArray(parsed.sets) ? parsed.sets : [],
         migratedV2,
         migratedV3,
+        migratedV4,
       };
 
       if (didMigrate) {
@@ -589,13 +610,20 @@ export class LocalRealtimeStore implements DataStore {
     });
   }
 
-  async addExercise(input: { name: string; category: ExerciseCategory }): Promise<Exercise> {
+  async addExercise(input: {
+    name: string;
+    category: ExerciseCategory;
+    bodyGroup?: ExerciseGroup;
+  }): Promise<Exercise> {
     const trimmed = input.name.trim();
     if (!trimmed) {
       throw new Error('Anna liikkeen nimi.');
     }
     const data = this.readFromStorage();
     const localizedTrimmed = localizeExerciseName(trimmed);
+    const bodyGroup = isValidExerciseGroup(input.bodyGroup)
+      ? input.bodyGroup
+      : inferExerciseBodyGroup(localizedTrimmed, input.category);
     const candidateLower = trimmed.toLowerCase();
     const candidateNormalized = localizedTrimmed.toLowerCase();
 
@@ -625,6 +653,7 @@ export class LocalRealtimeStore implements DataStore {
       const restored: Exercise = {
         ...targetToRestore,
         name: localizedTrimmed,
+        bodyGroup,
         deletedAt: null,
       };
       this.persistAndBroadcast({
@@ -639,6 +668,7 @@ export class LocalRealtimeStore implements DataStore {
       id: generateId('ex'),
       name: localizedTrimmed,
       category: input.category,
+      bodyGroup,
       isBuiltin: false,
       sortOrder: maxSort + 1,
       createdAt: new Date().toISOString(),
