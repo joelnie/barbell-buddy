@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AdminUnlockModal } from './components/AdminUnlockModal';
 import { BottomNav } from './components/BottomNav';
 import { CrewAuthScreen } from './components/CrewAuthScreen';
@@ -15,6 +15,32 @@ import type { AppTab, DataStore } from './types/models';
 function AppShell() {
   const { snapshot, isReady } = useApp();
   const [activeTab, setActiveTab] = useState<AppTab>('session');
+  const tabScrollPositionsRef = useRef<Record<AppTab, number>>({
+    session: 0,
+    history: 0,
+    progress: 0,
+    settings: 0,
+  });
+
+  const handleSelectTab = useCallback(
+    (nextTab: AppTab) => {
+      if (nextTab === activeTab) return;
+      tabScrollPositionsRef.current[activeTab] = window.scrollY;
+      setActiveTab(nextTab);
+    },
+    [activeTab],
+  );
+
+  useLayoutEffect(() => {
+    const targetY = tabScrollPositionsRef.current[activeTab] ?? 0;
+    if (window.scrollY !== targetY && typeof window.scrollTo === 'function') {
+      try {
+        window.scrollTo(0, targetY);
+      } catch {
+        // Ignore in non-browser environments (e.g. jsdom)
+      }
+    }
+  }, [activeTab]);
 
   if (!isReady) {
     return (
@@ -30,7 +56,7 @@ function AppShell() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <Header onSelectTab={setActiveTab} />
+      <Header onSelectTab={handleSelectTab} />
 
       <main className="bb-safe-main mx-auto w-full max-w-lg flex-1 px-4 pt-4">
         {activeTab === 'session' && <SessionTab />}
@@ -39,7 +65,7 @@ function AppShell() {
         {activeTab === 'settings' && <SettingsTab />}
       </main>
 
-      <BottomNav activeTab={activeTab} onSelectTab={setActiveTab} />
+      <BottomNav activeTab={activeTab} onSelectTab={handleSelectTab} />
       <OnboardingModal />
       <AdminUnlockModal />
     </div>

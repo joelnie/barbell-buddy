@@ -324,8 +324,9 @@ export function computeProgressionByLifter(params: {
       return true;
     });
 
-    const byDate = new Map<string, ProgressionPoint>();
+    const byDate = new Map<string, ProgressionPoint & { _reps: number }>();
     let bestPr: LifterPersonalRecord | null = null;
+    let bestPrReps = -1;
 
     for (const s of matchingSets) {
       const session = sessionMap.get(s.sessionId)!;
@@ -350,11 +351,21 @@ export function computeProgressionByLifter(params: {
       }
 
       const existingForDate = byDate.get(date);
-      if (!existingForDate || value > existingForDate.value) {
-        byDate.set(date, { sessionDate: date, value, detailLabel });
+      if (
+        !existingForDate ||
+        value > existingForDate.value ||
+        (value === existingForDate.value && s.reps > existingForDate._reps)
+      ) {
+        byDate.set(date, { sessionDate: date, value, detailLabel, _reps: s.reps });
       }
 
-      if (!bestPr || value > bestPr.bestValue) {
+      const isBetterPr =
+        !bestPr ||
+        value > bestPr.bestValue ||
+        (value === bestPr.bestValue && s.reps > bestPrReps) ||
+        (value === bestPr.bestValue && s.reps === bestPrReps && date > bestPr.sessionDate);
+
+      if (isBetterPr) {
         bestPr = {
           lifterId,
           bestValue: value,
@@ -363,14 +374,15 @@ export function computeProgressionByLifter(params: {
           sessionDate: date,
           totalSets: matchingSets.length,
         };
-      } else {
+        bestPrReps = s.reps;
+      } else if (bestPr) {
         bestPr.totalSets = matchingSets.length;
       }
     }
 
-    const rawSortedPoints = Array.from(byDate.values()).sort((a, b) =>
-      a.sessionDate.localeCompare(b.sessionDate),
-    );
+    const rawSortedPoints: ProgressionPoint[] = Array.from(byDate.values())
+      .map(({ sessionDate, value, detailLabel }) => ({ sessionDate, value, detailLabel }))
+      .sort((a, b) => a.sessionDate.localeCompare(b.sessionDate));
 
     let processedPoints: ProgressionPoint[];
     if (isE1rmMode) {

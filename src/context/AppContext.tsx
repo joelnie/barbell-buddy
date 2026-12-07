@@ -10,16 +10,44 @@ import {
   type ReactNode,
 } from 'react';
 import { isSessionActiveAt, msUntilExpiry } from '../lib/dates';
+import type { ProgressTimeRange, WeightedProgressMetric } from '../lib/metrics';
 import { createDefaultDataStore } from '../lib/storeFactory';
 import type {
   DataStore,
   ExerciseGroup,
   Lifter,
+  PullupMode,
   StoreSnapshot,
   WorkoutSession,
 } from '../types/models';
 
 const MAIN_USER_STORAGE_KEY = 'bb_main_user_id_v1';
+
+export type ProgressViewMode = 'crew' | 'lifter';
+
+export interface ProgressTabDraft {
+  viewMode: ProgressViewMode;
+  selectedInsightLifterId: string;
+  selectedBodyGroup: ExerciseGroup;
+  selectedExerciseId: string;
+  pullupMode: PullupMode;
+  weightedMetric: WeightedProgressMetric;
+  timeRange: ProgressTimeRange;
+  visibleLifterIds: string[];
+  hasInitializedGroup: boolean;
+}
+
+const INITIAL_PROGRESS_DRAFT: ProgressTabDraft = {
+  viewMode: 'crew',
+  selectedInsightLifterId: '',
+  selectedBodyGroup: 'upper',
+  selectedExerciseId: '',
+  pullupMode: 'bodyweight',
+  weightedMetric: 'topWeight',
+  timeRange: 'all',
+  visibleLifterIds: [],
+  hasInitializedGroup: false,
+};
 
 export interface SessionLoggerDraft {
   sessionId: string | null;
@@ -55,6 +83,8 @@ interface AppContextValue {
   pendingAdminTarget: Lifter | null;
   sessionDraft: SessionLoggerDraft;
   setSessionDraft: React.Dispatch<React.SetStateAction<SessionLoggerDraft>>;
+  progressDraft: ProgressTabDraft;
+  setProgressDraft: React.Dispatch<React.SetStateAction<ProgressTabDraft>>;
   requestSwitchMainUser: (lifter: Lifter) => void;
   cancelAdminUnlock: () => void;
   completeAdminUnlockWithPin: (pin: string) => Promise<boolean>;
@@ -95,6 +125,7 @@ export function AppProvider({
   });
   const [pendingAdminTarget, setPendingAdminTarget] = useState<Lifter | null>(null);
   const [sessionDraft, setSessionDraft] = useState<SessionLoggerDraft>(INITIAL_SESSION_DRAFT);
+  const [progressDraft, setProgressDraft] = useState<ProgressTabDraft>(INITIAL_PROGRESS_DRAFT);
   const [, setClockTick] = useState(0);
 
   useEffect(() => {
@@ -271,6 +302,8 @@ export function AppProvider({
       pendingAdminTarget,
       sessionDraft,
       setSessionDraft,
+      progressDraft,
+      setProgressDraft,
       requestSwitchMainUser,
       cancelAdminUnlock,
       completeAdminUnlockWithPin,
@@ -286,6 +319,7 @@ export function AppProvider({
       deletedSessions,
       pendingAdminTarget,
       sessionDraft,
+      progressDraft,
       requestSwitchMainUser,
       cancelAdminUnlock,
       completeAdminUnlockWithPin,

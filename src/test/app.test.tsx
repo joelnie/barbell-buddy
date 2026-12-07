@@ -2492,4 +2492,105 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     store.dispose();
   });
+
+  it('defaults Alakroppa in Kehitys to Kyykky (2-j), preserves Kehitys selections across tab switches, and breaks Paras sarja weight ties by higher reps', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-progress-defaults-and-ties' });
+    await store.initialize();
+
+    await store.addExercise({
+      name: 'Bulgarialainen kyykky',
+      category: 'dumbbell',
+      bodyGroup: 'lower',
+    });
+    const kyykky2j = await store.addExercise({
+      name: 'Kyykky (2-j)',
+      category: 'barbell',
+      bodyGroup: 'lower',
+    });
+
+    // Tuomas logs Penkkipunnerrus 70 kg x 6 on day 1, then 70 kg x 7 on day 2
+    const s1 = await store.createSession({
+      createdBy: 'lifter-tuomas',
+      participantIds: ['lifter-tuomas'],
+      sessionDate: '2026-11-10',
+      now: new Date('2026-11-10T18:00:00'),
+    });
+    await store.addSet({
+      sessionId: s1.id,
+      lifterId: 'lifter-tuomas',
+      exerciseId: 'ex-bench-press',
+      weightKg: 70,
+      reps: 6,
+      loggedBy: 'lifter-tuomas',
+    });
+    await store.endSession(s1.id, new Date('2026-11-10T19:00:00'));
+
+    const s2 = await store.createSession({
+      createdBy: 'lifter-tuomas',
+      participantIds: ['lifter-tuomas'],
+      sessionDate: '2026-11-15',
+      now: new Date('2026-11-15T18:00:00'),
+    });
+    await store.addSet({
+      sessionId: s2.id,
+      lifterId: 'lifter-tuomas',
+      exerciseId: 'ex-bench-press',
+      weightKg: 70,
+      reps: 7,
+      loggedBy: 'lifter-tuomas',
+    });
+    await store.endSession(s2.id, new Date('2026-11-15T19:00:00'));
+
+    // Verify Paras sarja picks 70 kg × 7 (not 70 kg × 6)
+    const benchEx = store.getSnapshot().exercises.find((e) => e.id === 'ex-bench-press')!;
+    const prog = computeProgressionByLifter({
+      sessions: store.getSnapshot().sessions,
+      sets: store.getSnapshot().sets,
+      exercise: benchEx,
+      lifterIds: ['lifter-tuomas'],
+      weightedMetric: 'topWeight',
+      timeRange: 'all',
+    });
+    expect(prog.prsByLifter['lifter-tuomas']?.bestSetLabel).toBe('70 kg × 7');
+    expect(prog.prsByLifter['lifter-tuomas']?.sessionDate).toBe('2026-11-15');
+
+    localStorage.setItem('progress-persist-user', 'lifter-tuomas');
+    render(<App store={store} mainUserStorageKey="progress-persist-user" />);
+
+    await user.click(await screen.findByRole('tab', { name: /Kehitys/i }));
+    expect(await screen.findByText(/Paras sarja: 70 kg × 7/i)).toBeInTheDocument();
+
+    // 1. Switching to Alakroppa selects "Kyykky (2-j)" instead of "Bulgarialainen kyykky"
+    const progressGroupBar = screen.getByRole('group', { name: 'Kehityksen liikeryhmä' });
+    await user.click(within(progressGroupBar).getByRole('button', { name: 'Alakroppa' }));
+    expect(screen.getByLabelText('Kehityksen liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      kyykky2j.id,
+    );
+    expect(screen.getByLabelText('Kehityksen liike')).toHaveTextContent('Kyykky (2-j)');
+
+    // 2. Switching to Treeni and back to Kehitys preserves Alakroppa + Kyykky (2-j)
+    await user.click(screen.getByRole('tab', { name: /Treeni/i }));
+    await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
+    expect(await screen.findByLabelText('Kehityksen liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      kyykky2j.id,
+    );
+
+    // 3. Switching to "Oma näkymä", then Treeni, then back to Kehitys preserves "Oma näkymä"
+    await user.click(screen.getByRole('button', { name: /Oma näkymä/i }));
+    expect(screen.getByRole('button', { name: /Oma näkymä/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(screen.getByRole('tab', { name: /Treeni/i }));
+    await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
+    expect(await screen.findByRole('button', { name: /Oma näkymä/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    store.dispose();
+  });
 });

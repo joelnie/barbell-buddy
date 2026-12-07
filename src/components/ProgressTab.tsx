@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Award, ChevronDown, ChevronUp, Info, TrendingUp, User, Users } from 'lucide-react';
-import { useApp } from '../context/AppContext';
+import { useApp, type ProgressViewMode } from '../context/AppContext';
 import {
   EXERCISE_GROUP_OPTIONS,
+  findDefaultExerciseForGroup,
   getExerciseGroupLabel,
   isBenchPressExercise,
   isBodyweightModeCategory,
@@ -19,8 +20,6 @@ import {
 import type { Exercise, ExerciseGroup, PullupMode } from '../types/models';
 import { GroupedExerciseSelector } from './GroupedExerciseSelector';
 import { LifterInsightsView } from './LifterInsightsView';
-
-type ProgressViewMode = 'crew' | 'lifter';
 
 const TIME_RANGE_OPTIONS: readonly { id: ProgressTimeRange; label: string }[] = [
   { id: '1m', label: '1 kk' },
@@ -43,19 +42,35 @@ function formatAxisDateLabel(ms: number): string {
 }
 
 export function ProgressTab() {
-  const { snapshot, mainUser } = useApp();
+  const { snapshot, mainUser, progressDraft, setProgressDraft } = useApp();
 
-  const [viewMode, setViewMode] = useState<ProgressViewMode>('crew');
-  const [selectedInsightLifterId, setSelectedInsightLifterId] = useState<string>('');
-  const [selectedBodyGroup, setSelectedBodyGroup] = useState<ExerciseGroup>('upper');
-  const [selectedExerciseId, setSelectedExerciseId] = useState<string>('');
-  const [pullupMode, setPullupMode] = useState<PullupMode>('bodyweight');
-  const [weightedMetric, setWeightedMetric] = useState<WeightedProgressMetric>('topWeight');
-  const [timeRange, setTimeRange] = useState<ProgressTimeRange>('all');
+  const {
+    viewMode,
+    selectedInsightLifterId,
+    selectedBodyGroup,
+    selectedExerciseId,
+    pullupMode,
+    weightedMetric,
+    timeRange,
+    visibleLifterIds,
+    hasInitializedGroup,
+  } = progressDraft;
+
   const [showOneRmInfo, setShowOneRmInfo] = useState<boolean>(false);
-  const [visibleLifterIds, setVisibleLifterIds] = useState<string[]>([]);
-  const [hasInitializedGroup, setHasInitializedGroup] = useState<boolean>(false);
   const [selectedPoint, setSelectedPoint] = useState<SelectedChartPoint | null>(null);
+
+  const setViewMode = (next: ProgressViewMode) =>
+    setProgressDraft((prev) => ({ ...prev, viewMode: next }));
+  const setSelectedInsightLifterId = (next: string) =>
+    setProgressDraft((prev) => ({ ...prev, selectedInsightLifterId: next }));
+  const setSelectedExerciseId = (next: string) =>
+    setProgressDraft((prev) => ({ ...prev, selectedExerciseId: next }));
+  const setPullupMode = (next: PullupMode) =>
+    setProgressDraft((prev) => ({ ...prev, pullupMode: next }));
+  const setWeightedMetric = (next: WeightedProgressMetric) =>
+    setProgressDraft((prev) => ({ ...prev, weightedMetric: next }));
+  const setTimeRange = (next: ProgressTimeRange) =>
+    setProgressDraft((prev) => ({ ...prev, timeRange: next }));
 
   const sortedExercises = useMemo(
     () => sortExercisesAlphabetically(snapshot.exercises),
@@ -65,18 +80,29 @@ export function ProgressTab() {
   useEffect(() => {
     if (sortedExercises.length === 0 || hasInitializedGroup) return;
     const bench = sortedExercises.find((e) => isBenchPressExercise(e)) ?? sortedExercises[0];
-    setSelectedBodyGroup(bench.bodyGroup);
-    setSelectedExerciseId(bench.id);
-    setHasInitializedGroup(true);
-  }, [sortedExercises, hasInitializedGroup]);
+    setProgressDraft((prev) => ({
+      ...prev,
+      selectedBodyGroup: bench.bodyGroup,
+      selectedExerciseId: bench.id,
+      hasInitializedGroup: true,
+    }));
+  }, [sortedExercises, hasInitializedGroup, setProgressDraft]);
 
   useEffect(() => {
     if (snapshot.lifters.length === 0) return;
-    setSelectedInsightLifterId((prev) => {
-      if (prev && snapshot.lifters.some((l) => l.id === prev)) return prev;
-      return mainUser?.id ?? snapshot.lifters[0].id;
+    setProgressDraft((prev) => {
+      if (
+        prev.selectedInsightLifterId &&
+        snapshot.lifters.some((l) => l.id === prev.selectedInsightLifterId)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        selectedInsightLifterId: mainUser?.id ?? snapshot.lifters[0].id,
+      };
     });
-  }, [snapshot.lifters, mainUser]);
+  }, [snapshot.lifters, mainUser, setProgressDraft]);
 
   const exercisesInSelectedGroup = useMemo(
     () => sortedExercises.filter((e) => e.bodyGroup === selectedBodyGroup),
@@ -86,23 +112,43 @@ export function ProgressTab() {
   useEffect(() => {
     if (!hasInitializedGroup) return;
     if (exercisesInSelectedGroup.length === 0) {
-      if (selectedExerciseId !== '') setSelectedExerciseId('');
+      if (selectedExerciseId !== '') {
+        setProgressDraft((prev) => ({ ...prev, selectedExerciseId: '' }));
+      }
       return;
     }
     if (!exercisesInSelectedGroup.some((e) => e.id === selectedExerciseId)) {
-      const bench = exercisesInSelectedGroup.find((e) => isBenchPressExercise(e));
-      setSelectedExerciseId((bench ?? exercisesInSelectedGroup[0]).id);
+      const fallback = findDefaultExerciseForGroup(exercisesInSelectedGroup, selectedBodyGroup);
+      setProgressDraft((prev) => ({
+        ...prev,
+        selectedExerciseId: fallback?.id ?? '',
+      }));
     }
-  }, [exercisesInSelectedGroup, selectedExerciseId, hasInitializedGroup]);
+  }, [
+    exercisesInSelectedGroup,
+    selectedExerciseId,
+    selectedBodyGroup,
+    hasInitializedGroup,
+    setProgressDraft,
+  ]);
 
   useEffect(() => {
-    setVisibleLifterIds((prev) => {
+    setProgressDraft((prev) => {
       const validIds = snapshot.lifters.map((l) => l.id);
-      if (prev.length === 0) return validIds;
-      const kept = prev.filter((id) => validIds.includes(id));
-      return kept.length > 0 ? kept : validIds;
+      if (prev.visibleLifterIds.length === 0) {
+        return { ...prev, visibleLifterIds: validIds };
+      }
+      const kept = prev.visibleLifterIds.filter((id) => validIds.includes(id));
+      const nextIds = kept.length > 0 ? kept : validIds;
+      if (
+        nextIds.length === prev.visibleLifterIds.length &&
+        nextIds.every((id, idx) => id === prev.visibleLifterIds[idx])
+      ) {
+        return prev;
+      }
+      return { ...prev, visibleLifterIds: nextIds };
     });
-  }, [snapshot.lifters]);
+  }, [snapshot.lifters, setProgressDraft]);
 
   // Clear tapped tooltip when chart filters change
   useEffect(() => {
@@ -117,20 +163,24 @@ export function ProgressTab() {
   );
 
   const handleSelectBodyGroup = (group: ExerciseGroup) => {
-    setHasInitializedGroup(true);
-    setSelectedBodyGroup(group);
     const groupExercises = sortedExercises.filter((e) => e.bodyGroup === group);
-    const bench = groupExercises.find((e) => isBenchPressExercise(e));
-    setSelectedExerciseId((bench ?? groupExercises[0])?.id ?? '');
+    const defaultEx = findDefaultExerciseForGroup(groupExercises, group);
+    setProgressDraft((prev) => ({
+      ...prev,
+      hasInitializedGroup: true,
+      selectedBodyGroup: group,
+      selectedExerciseId: defaultEx?.id ?? '',
+    }));
   };
 
   const toggleLifterVisibility = (lifterId: string) => {
-    setVisibleLifterIds((prev) => {
-      if (prev.includes(lifterId)) {
-        if (prev.length === 1) return prev;
-        return prev.filter((id) => id !== lifterId);
+    setProgressDraft((prev) => {
+      const current = prev.visibleLifterIds;
+      if (current.includes(lifterId)) {
+        if (current.length === 1) return prev;
+        return { ...prev, visibleLifterIds: current.filter((id) => id !== lifterId) };
       }
-      return [...prev, lifterId];
+      return { ...prev, visibleLifterIds: [...current, lifterId] };
     });
   };
 
@@ -139,18 +189,20 @@ export function ProgressTab() {
     lifterId: string,
     mode?: PullupMode,
   ) => {
-    setHasInitializedGroup(true);
-    setSelectedBodyGroup(exercise.bodyGroup);
-    setSelectedExerciseId(exercise.id);
-    if (isBodyweightModeCategory(exercise.category) && mode) {
-      setPullupMode(mode);
-    }
     const useE1rm = !isBodyweightModeCategory(exercise.category) || mode === 'weighted';
-    if (useE1rm) {
-      setWeightedMetric('e1rm');
-    }
-    setVisibleLifterIds((prev) => (prev.includes(lifterId) ? prev : [...prev, lifterId]));
-    setViewMode('crew');
+    setProgressDraft((prev) => ({
+      ...prev,
+      hasInitializedGroup: true,
+      selectedBodyGroup: exercise.bodyGroup,
+      selectedExerciseId: exercise.id,
+      pullupMode:
+        isBodyweightModeCategory(exercise.category) && mode ? mode : prev.pullupMode,
+      weightedMetric: useE1rm ? 'e1rm' : prev.weightedMetric,
+      visibleLifterIds: prev.visibleLifterIds.includes(lifterId)
+        ? prev.visibleLifterIds
+        : [...prev.visibleLifterIds, lifterId],
+      viewMode: 'crew',
+    }));
   };
 
   const progression = useMemo(() => {
