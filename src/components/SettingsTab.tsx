@@ -19,8 +19,11 @@ import { useApp } from '../context/AppContext';
 import { SECONDARY_ACCENT_OPTIONS, useTheme } from '../context/ThemeContext';
 import { formatTimeShort } from '../lib/dates';
 import {
+  EXERCISE_CATEGORY_OPTIONS,
   EXERCISE_GROUP_OPTIONS,
+  getExerciseCategoryLabel,
   getExerciseGroupLabel,
+  isBodyweightModeCategory,
   sortExercisesAlphabetically,
 } from '../lib/finnish';
 import { AVATAR_COLOR_SWATCHES } from '../lib/seedData';
@@ -47,6 +50,8 @@ export function SettingsTab() {
   const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
   const [renameExerciseInput, setRenameExerciseInput] = useState('');
   const [renameExerciseBodyGroup, setRenameExerciseBodyGroup] = useState<ExerciseGroup>('upper');
+  const [renameExerciseCategory, setRenameExerciseCategory] =
+    useState<ExerciseCategory>('barbell');
   const [isDeletedDropdownOpen, setIsDeletedDropdownOpen] = useState<boolean>(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
@@ -128,18 +133,26 @@ export function SettingsTab() {
     setExerciseError(null);
     setExerciseMessage(null);
     const previous = exerciseMap.get(targetExerciseId);
+    const effectiveCategory =
+      previous &&
+      isBodyweightModeCategory(previous.category) &&
+      isBodyweightModeCategory(renameExerciseCategory)
+        ? previous.category
+        : renameExerciseCategory;
     try {
       const updated = await store.renameExercise(
         targetExerciseId,
         renameExerciseInput,
         mainUser.id,
         renameExerciseBodyGroup,
+        effectiveCategory,
       );
       setRenamingExerciseId(null);
       setRenameExerciseInput('');
       const groupChanged = previous && previous.bodyGroup !== updated.bodyGroup;
+      const categoryChanged = previous && previous.category !== updated.category;
       setExerciseMessage(
-        groupChanged
+        groupChanged || categoryChanged
           ? `Liike päivitetty: ${updated.name} (${getExerciseGroupLabel(updated.bodyGroup)})`
           : `Liikkeen nimi päivitetty: ${updated.name}`,
       );
@@ -509,13 +522,11 @@ export function SettingsTab() {
               aria-label="Hallittavan uuden liikkeen kategoria"
               className="bb-input px-3 py-2 text-sm"
             >
-              <option value="barbell">Levytanko (kg)</option>
-              <option value="smith">Smith (tanko = 0 kg)</option>
-              <option value="dumbbell">Käsipaino (x2) (kg / kp)</option>
-              <option value="dumbbell_single">Käsipaino (x1) (kg)</option>
-              <option value="machine">Laite / Talja (kg)</option>
-              <option value="bodyweight">Kehonpaino (toistot)</option>
-              <option value="pullup">Leuanveto (Kuminauha / KP / +kg)</option>
+              {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -576,20 +587,7 @@ export function SettingsTab() {
           {sortedExercises.map((ex) => {
             const isConfirming = confirmDeleteExerciseId === ex.id;
             const isRenaming = isJoelAdmin && renamingExerciseId === ex.id;
-            const categoryLabel =
-              ex.category === 'pullup'
-                ? 'Kuminauha / Kehonpaino / +kg'
-                : ex.category === 'dumbbell'
-                  ? 'Käsipaino (x2) (kg / kp)'
-                  : ex.category === 'dumbbell_single'
-                    ? 'Käsipaino (x1) (kg)'
-                    : ex.category === 'barbell'
-                      ? 'Levytanko (kg)'
-                      : ex.category === 'smith'
-                        ? 'Smith (tanko = 0 kg)'
-                        : ex.category === 'machine'
-                          ? 'Laite / Talja (kg)'
-                          : 'Kehonpaino (toistot)';
+            const categoryLabel = getExerciseCategoryLabel(ex.category);
 
             if (isRenaming) {
               return (
@@ -609,6 +607,30 @@ export function SettingsTab() {
                     className="bb-input w-full px-3 py-1.5 text-sm font-bold"
                     autoFocus
                   />
+                  <div>
+                    <label
+                      htmlFor={`edit-category-${ex.id}`}
+                      className="mb-1 block text-[11px] font-bold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Painotyyppi
+                    </label>
+                    <select
+                      id={`edit-category-${ex.id}`}
+                      value={renameExerciseCategory}
+                      onChange={(e) =>
+                        setRenameExerciseCategory(e.target.value as ExerciseCategory)
+                      }
+                      aria-label={`Painotyyppi liikkeelle ${ex.name}`}
+                      className="bb-input w-full px-3 py-1.5 text-xs font-semibold"
+                    >
+                      {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                   <div>
                     <span
                       className="mb-1 block text-[11px] font-bold"
@@ -714,6 +736,9 @@ export function SettingsTab() {
                             setRenamingExerciseId(ex.id);
                             setRenameExerciseInput(ex.name);
                             setRenameExerciseBodyGroup(ex.bodyGroup);
+                            setRenameExerciseCategory(
+                              isBodyweightModeCategory(ex.category) ? 'bodyweight' : ex.category,
+                            );
                           }}
                           aria-label={`Muokkaa liikkeen ${ex.name} nimeä`}
                           className="rounded-lg p-1.5 transition hover:opacity-80"

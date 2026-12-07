@@ -17,9 +17,11 @@ import {
 import { useApp } from '../context/AppContext';
 import { formatLocalDate, isSessionActiveAt } from '../lib/dates';
 import {
+  EXERCISE_CATEGORY_OPTIONS,
   EXERCISE_GROUP_OPTIONS,
   findDefaultSessionExercise,
   formatHeroPhrase,
+  isBodyweightModeCategory,
   isInclineDumbbellBenchExercise,
   pickRandomHeroPhraseTemplate,
   sortExercisesAlphabetically,
@@ -522,11 +524,11 @@ export function SessionTab() {
     const ex = snapshot.exercises.find((e) => e.id === setItem.exerciseId);
     if (!ex) return;
     setFormError(null);
-    const needsWeight =
-      ex.category === 'pullup' ? editPullupMode === 'weighted' : ex.category !== 'bodyweight';
+    const isBwMode = isBodyweightModeCategory(ex.category);
+    const needsWeight = isBwMode ? editPullupMode === 'weighted' : true;
     try {
       await store.updateSet(setItem.id, {
-        pullupMode: ex.category === 'pullup' ? editPullupMode : null,
+        pullupMode: isBwMode ? editPullupMode : null,
         weightKg: needsWeight ? Number(editWeightInput) : null,
         reps: Number(editRepsInput),
       });
@@ -999,13 +1001,11 @@ export function SessionTab() {
                   aria-label="Uuden liikkeen tyyppi"
                   className="bb-input px-3 py-2 text-sm"
                 >
-                  <option value="barbell">Levytanko (kg)</option>
-                  <option value="smith">Smith (tanko = 0 kg)</option>
-                  <option value="dumbbell">Käsipaino (x2) (kg / kp)</option>
-                  <option value="dumbbell_single">Käsipaino (x1) (kg)</option>
-                  <option value="machine">Laite / Talja (kg)</option>
-                  <option value="bodyweight">Kehonpaino (vain toistot)</option>
-                  <option value="pullup">Leuanveto (Kuminauha / KP / +kg)</option>
+                  {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <div>
@@ -1210,10 +1210,10 @@ export function SessionTab() {
                       const isEditing = editingSetId === s.id;
 
                       if (isEditing && ex) {
-                        const editNeedsWeight =
-                          ex.category === 'pullup'
-                            ? editPullupMode === 'weighted'
-                            : ex.category !== 'bodyweight';
+                        const isBwMode = isBodyweightModeCategory(ex.category);
+                        const editNeedsWeight = isBwMode
+                          ? editPullupMode === 'weighted'
+                          : true;
 
                         return (
                           <div
@@ -1224,7 +1224,7 @@ export function SessionTab() {
                               borderColor: 'var(--accent-border)',
                             }}
                           >
-                            {ex.category === 'pullup' && (
+                            {isBwMode && (
                               <div className="grid grid-cols-3 gap-1.5">
                                 {(
                                   [

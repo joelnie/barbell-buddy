@@ -18,6 +18,7 @@ import { computeSessionExpiryIso, formatLocalDate, isSessionActiveAt } from './d
 import {
   compareExercisesAlphabetically,
   inferExerciseBodyGroup,
+  isValidExerciseCategory,
   isValidExerciseGroup,
   localizeExerciseName,
 } from './finnish';
@@ -711,11 +712,15 @@ export class SupabaseRealtimeStore implements DataStore {
     newName: string,
     actingLifterId: string,
     newBodyGroup?: ExerciseGroup,
+    newCategory?: ExerciseCategory,
   ): Promise<Exercise> {
     const trimmed = newName.trim();
     if (!trimmed) throw new Error('Anna liikkeen nimi.');
     if (newBodyGroup !== undefined && !isValidExerciseGroup(newBodyGroup)) {
       throw new Error('Virheellinen liikeryhmä.');
+    }
+    if (newCategory !== undefined && !isValidExerciseCategory(newCategory)) {
+      throw new Error('Virheellinen painotyyppi.');
     }
 
     const existing = this.snapshot.exercises.find((e) => e.id === targetExerciseId);
@@ -724,22 +729,42 @@ export class SupabaseRealtimeStore implements DataStore {
       new_name: trimmed,
       acting_lifter_id: actingLifterId,
       new_body_group: newBodyGroup ?? null,
+      new_category: newCategory ?? null,
     });
 
     if (error?.code === 'PGRST202') {
-      const groupChanged =
-        newBodyGroup !== undefined && existing && existing.bodyGroup !== newBodyGroup;
-      if (groupChanged) {
+      const categoryChanged =
+        newCategory !== undefined && existing && existing.category !== newCategory;
+      if (categoryChanged) {
         throw new Error(
-          'Liikeryhmän muokkaus vaatii Supabase-migraation (20261201_admin_edit_exercise_body_group.sql).',
+          'Painotyypin muokkaus vaatii Supabase-migraation (20261207_admin_edit_exercise_category.sql).',
         );
       }
-      const legacyRes = await this.client.rpc('admin_rename_exercise', {
+
+      const fallback4 = await this.client.rpc('admin_rename_exercise', {
         target_exercise_id: targetExerciseId,
         new_name: trimmed,
         acting_lifter_id: actingLifterId,
+        new_body_group: newBodyGroup ?? null,
       });
-      if (legacyRes.error) throw new Error(legacyRes.error.message);
+
+      if (fallback4.error?.code === 'PGRST202') {
+        const groupChanged =
+          newBodyGroup !== undefined && existing && existing.bodyGroup !== newBodyGroup;
+        if (groupChanged) {
+          throw new Error(
+            'Liikeryhmän muokkaus vaatii Supabase-migraation (20261201_admin_edit_exercise_body_group.sql).',
+          );
+        }
+        const legacyRes = await this.client.rpc('admin_rename_exercise', {
+          target_exercise_id: targetExerciseId,
+          new_name: trimmed,
+          acting_lifter_id: actingLifterId,
+        });
+        if (legacyRes.error) throw new Error(legacyRes.error.message);
+      } else if (fallback4.error) {
+        throw new Error(fallback4.error.message);
+      }
     } else if (error) {
       throw new Error(error.message);
     }

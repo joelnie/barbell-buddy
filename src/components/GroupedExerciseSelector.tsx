@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, X } from 'lucide-react';
 import {
@@ -18,8 +18,8 @@ interface GroupedExerciseSelectorProps {
 
 type StepDirection = 'none' | 'forward' | 'back';
 
-const CLOSE_ANIMATION_MS = 150;
-const TRIGGER_PULSE_MS = 380;
+const CLOSE_ANIMATION_MS = 180;
+const TRIGGER_PULSE_MS = 480;
 
 export function GroupedExerciseSelector({
   id,
@@ -38,6 +38,8 @@ export function GroupedExerciseSelector({
 
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const rootListScrollRef = useRef<HTMLDivElement | null>(null);
+  const savedRootScrollTopRef = useRef(0);
 
   const entries = useMemo(() => buildExerciseMenuEntries(exercises), [exercises]);
 
@@ -125,12 +127,20 @@ export function GroupedExerciseSelector({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isMenuInteractive, activeGroupKey]);
 
+  // Restore root list scroll position when navigating back from a variant sub-step
+  useLayoutEffect(() => {
+    if (isOpen && activeGroup === null && rootListScrollRef.current) {
+      rootListScrollRef.current.scrollTop = savedRootScrollTopRef.current;
+    }
+  }, [isOpen, activeGroup]);
+
   const openMenu = () => {
     if (isDisabled) return;
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
       closeTimerRef.current = null;
     }
+    savedRootScrollTopRef.current = 0;
     setIsClosing(false);
     setJustSelectedId(null);
     setStepDirection('none');
@@ -152,6 +162,7 @@ export function GroupedExerciseSelector({
   };
 
   const handleOpenGroup = (groupKey: string) => {
+    savedRootScrollTopRef.current = rootListScrollRef.current?.scrollTop ?? 0;
     setStepDirection('forward');
     setActiveGroupKey(groupKey);
   };
@@ -207,9 +218,9 @@ export function GroupedExerciseSelector({
         }`}
         style={{
           backgroundColor: 'var(--bg-surface)',
-          border: '1.5px solid var(--border-subtle)',
+          border: '1.5px solid var(--accent-border)',
           boxShadow:
-            '0 24px 56px -12px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.06) inset',
+            '0 24px 56px -12px rgba(0, 0, 0, 0.45), var(--accent-glow)',
           touchAction: 'none',
         }}
       >
@@ -218,33 +229,38 @@ export function GroupedExerciseSelector({
             <div
               className="flex items-center justify-between gap-2 px-3.5 py-3"
               style={{
-                backgroundColor: 'var(--bg-elevated)',
-                borderBottom: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--accent-soft)',
+                borderBottom: '1px solid var(--accent-border)',
               }}
             >
               <button
                 type="button"
                 onClick={handleBackToRoot}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition active:scale-95"
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-90"
                 style={{
-                  backgroundColor: 'var(--accent-soft)',
+                  backgroundColor: 'var(--bg-surface)',
                   color: 'var(--accent-text)',
+                  border: '1px solid var(--accent-border)',
                 }}
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>Takaisin</span>
               </button>
-              <span className="truncate text-sm font-extrabold tracking-tight">
+              <span
+                className="truncate text-sm font-extrabold tracking-tight"
+                style={{ color: 'var(--accent-text)' }}
+              >
                 {activeGroup.baseName}
               </span>
               <button
                 type="button"
                 aria-label="Sulje"
                 onClick={closeMenu}
-                className="flex h-7 w-7 items-center justify-center rounded-full transition active:scale-90"
+                className="flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--accent-text)',
+                  border: '1px solid var(--accent-border)',
                 }}
               >
                 <X className="h-4 w-4" />
@@ -254,7 +270,7 @@ export function GroupedExerciseSelector({
             <div
               role={isClosing ? undefined : 'listbox'}
               aria-label={isClosing ? undefined : `${activeGroup.baseName} vaihtoehdot`}
-              className="bb-menu-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5"
+              className="bb-menu-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5"
             >
               {activeGroup.variants.map((variant) => {
                 const isSelected =
@@ -268,7 +284,7 @@ export function GroupedExerciseSelector({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => handleChooseExercise(variant.exercise.id)}
-                    className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3.5 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.98]"
+                    className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3.5 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
                     style={
                       isSelected
                         ? {
@@ -311,13 +327,13 @@ export function GroupedExerciseSelector({
             <div
               className="flex items-center justify-between gap-2 px-4 py-3"
               style={{
-                backgroundColor: 'var(--bg-elevated)',
-                borderBottom: '1px solid var(--border-subtle)',
+                backgroundColor: 'var(--accent-soft)',
+                borderBottom: '1px solid var(--accent-border)',
               }}
             >
               <span
                 className="text-xs font-extrabold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
+                style={{ color: 'var(--accent-text)' }}
               >
                 Valitse liike
               </span>
@@ -325,10 +341,11 @@ export function GroupedExerciseSelector({
                 type="button"
                 aria-label="Sulje"
                 onClick={closeMenu}
-                className="flex h-7 w-7 items-center justify-center rounded-full transition active:scale-90"
+                className="flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--accent-text)',
+                  border: '1px solid var(--accent-border)',
                 }}
               >
                 <X className="h-4 w-4" />
@@ -336,6 +353,7 @@ export function GroupedExerciseSelector({
             </div>
 
             <div
+              ref={rootListScrollRef}
               role={isClosing ? undefined : 'listbox'}
               aria-label={isClosing ? undefined : ariaLabel}
               className="bb-menu-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5"
@@ -353,7 +371,7 @@ export function GroupedExerciseSelector({
                       role="option"
                       aria-selected={isSelected}
                       onClick={() => handleChooseExercise(entry.exercise.id)}
-                      className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.98]"
+                      className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
                       style={
                         isSelected
                           ? {
@@ -401,7 +419,7 @@ export function GroupedExerciseSelector({
                     aria-selected={isGroupSelected}
                     aria-haspopup="listbox"
                     onClick={() => handleOpenGroup(entry.key)}
-                    className="group flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.98]"
+                    className="group flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
                     style={
                       isGroupSelected
                         ? {
@@ -489,7 +507,7 @@ export function GroupedExerciseSelector({
         disabled={isDisabled}
         data-selected-exercise-id={selectedExercise?.id ?? ''}
         onClick={openMenu}
-        className={`bb-input flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold transition-transform duration-150 active:scale-[0.99] disabled:opacity-60 ${
+        className={`bb-input flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-60 ${
           triggerPulseKey > 0 ? 'bb-trigger-selected' : ''
         }`}
       >

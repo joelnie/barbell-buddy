@@ -381,12 +381,14 @@ end;
 $$;
 
 drop function if exists public.admin_rename_exercise(uuid, text, uuid);
+drop function if exists public.admin_rename_exercise(uuid, text, uuid, text);
 
 create or replace function public.admin_rename_exercise(
   target_exercise_id uuid,
   new_name text,
   acting_lifter_id uuid,
-  new_body_group text default null
+  new_body_group text default null,
+  new_category text default null
 )
 returns void
 language plpgsql
@@ -397,6 +399,7 @@ declare
   actor_is_admin boolean;
   trimmed_name text;
   v_group text;
+  v_category text;
 begin
   select is_admin into actor_is_admin
   from public.lifters
@@ -416,6 +419,19 @@ begin
     raise exception 'Virheellinen liikeryhmä.';
   end if;
 
+  v_category := nullif(btrim(coalesce(new_category, '')), '');
+  if v_category is not null and v_category not in (
+    'pullup',
+    'barbell',
+    'smith',
+    'dumbbell',
+    'dumbbell_single',
+    'bodyweight',
+    'machine'
+  ) then
+    raise exception 'Virheellinen painotyyppi.';
+  end if;
+
   if exists (
     select 1
     from public.exercises
@@ -428,7 +444,8 @@ begin
 
   update public.exercises
   set name = trimmed_name,
-      body_group = coalesce(v_group, body_group)
+      body_group = coalesce(v_group, body_group),
+      category = coalesce(v_category, category)
   where id = target_exercise_id and deleted_at is null;
 
   if not found then
@@ -569,7 +586,7 @@ grant execute on function public.verify_admin_pin(text) to authenticated;
 grant execute on function public.admin_delete_lifter(uuid, uuid) to authenticated;
 grant execute on function public.admin_delete_exercise(uuid, uuid) to authenticated;
 grant execute on function public.admin_restore_session(uuid, uuid) to authenticated;
-grant execute on function public.admin_rename_exercise(uuid, text, uuid, text) to authenticated;
+grant execute on function public.admin_rename_exercise(uuid, text, uuid, text, text) to authenticated;
 grant execute on function public.add_or_restore_lifter(text, text) to authenticated;
 grant execute on function public.add_or_restore_exercise(text, text, text) to authenticated;
 
