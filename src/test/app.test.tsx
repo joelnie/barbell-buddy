@@ -2296,16 +2296,19 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
 
     await user.click(screen.getByLabelText('Liike'));
+    // Opening the menu locks background scroll (preventing iOS background scroll-through)
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.body.style.position).toBe('fixed');
+
     const sessionListbox = screen.getByRole('listbox', { name: 'Liike' });
-    const step1Labels = within(sessionListbox)
-      .getAllByRole('option')
-      .map((opt) => opt.textContent);
-    expect(step1Labels).toContain('Pystypunnerrus');
-    expect(step1Labels).toContain('Ojentajat');
-    expect(step1Labels).not.toContain('Pystypunnerrus (kp)');
-    expect(step1Labels).not.toContain('Pystypunnerrus (laite)');
-    expect(step1Labels).not.toContain('Pystypunnerrus (smith)');
-    expect(step1Labels).not.toContain('Ojentajat (talja)');
+    expect(within(sessionListbox).getByRole('option', { name: 'Pystypunnerrus' })).toBeInTheDocument();
+    expect(within(sessionListbox).getByRole('option', { name: 'Ojentajat' })).toBeInTheDocument();
+    expect(
+      within(sessionListbox).queryByRole('option', { name: /Pystypunnerrus \(/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(sessionListbox).queryByRole('option', { name: /Ojentajat \(/i }),
+    ).not.toBeInTheDocument();
 
     // Clicking "Pystypunnerrus" opens continuation sub-step with KP, Laite, Smith
     await user.click(within(sessionListbox).getByRole('option', { name: 'Pystypunnerrus' }));
