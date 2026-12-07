@@ -690,6 +690,7 @@ export class LocalRealtimeStore implements DataStore {
     actingLifterId: string,
     newBodyGroup?: ExerciseGroup,
     newCategory?: ExerciseCategory,
+    newIsPerSide?: boolean,
   ): Promise<Exercise> {
     const data = this.readFromStorage();
     const actor = data.lifters.find((l) => !l.deletedAt && l.id === actingLifterId);
@@ -733,6 +734,7 @@ export class LocalRealtimeStore implements DataStore {
       name: trimmed,
       bodyGroup: newBodyGroup ?? existing.bodyGroup,
       category: newCategory ?? existing.category,
+      isPerSide: newIsPerSide !== undefined ? newIsPerSide : existing.isPerSide,
     };
 
     this.persistAndBroadcast({

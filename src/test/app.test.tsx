@@ -8,6 +8,7 @@ import {
   FINNISH_HERO_PHRASE_TEMPLATES,
   formatHeroPhrase,
   inferExerciseBodyGroup,
+  inferExercisePerSide,
   localizeExerciseName,
 } from '../lib/finnish';
 import { STARTER_EXERCISES } from '../lib/seedData';
@@ -2590,6 +2591,119 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       'aria-pressed',
       'true',
     );
+
+    store.dispose();
+  });
+
+  it('shows "Toistot (per puoli)" for one-sided exercises and allows admin (Joel) to toggle Per puoli in Asetukset', async () => {
+    // 1. Verify automatic detection of one-sided exercises
+    expect(inferExercisePerSide('Kyykky (1-j)', 'lower')).toBe(true);
+    expect(inferExercisePerSide('Prässi (1-j)', 'lower')).toBe(true);
+    expect(inferExercisePerSide('Kyykky (2-j)', 'lower')).toBe(false);
+    expect(inferExercisePerSide('Bulgarialainen kyykky (kp)', 'lower')).toBe(true);
+    expect(inferExercisePerSide('Bulgarialainen kyykky (smith)', 'lower')).toBe(true);
+    expect(inferExercisePerSide('Olkapää ulkokierto', 'upper')).toBe(true);
+    expect(inferExercisePerSide('Vipunosto (talja)', 'upper')).toBe(true);
+    expect(inferExercisePerSide('Vipunosto (kp)', 'upper')).toBe(false);
+    expect(inferExercisePerSide('Penkki', 'upper')).toBe(false);
+
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-per-side-reps' });
+    await store.initialize();
+
+    await store.addExercise({
+      name: 'Kyykky (1-j)',
+      category: 'barbell',
+      bodyGroup: 'lower',
+    });
+    await store.addExercise({
+      name: 'Bulgarialainen kyykky (kp)',
+      category: 'dumbbell',
+      bodyGroup: 'lower',
+    });
+    await store.addExercise({
+      name: 'Olkapää ulkokierto',
+      category: 'machine',
+      bodyGroup: 'upper',
+    });
+    await store.addExercise({
+      name: 'Vipunosto (talja)',
+      category: 'machine',
+      bodyGroup: 'upper',
+    });
+    const customRow = await store.addExercise({
+      name: 'Kulmasoutu',
+      category: 'dumbbell_single',
+      bodyGroup: 'upper',
+    });
+
+    localStorage.setItem('per-side-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="per-side-user" />);
+
+    await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
+    await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
+
+    // Normal exercise (Penkkipunnerrus) shows plain "Toistot"
+    expect(screen.getByRole('slider', { name: 'Toistot' })).toBeInTheDocument();
+
+    // Olkapää ulkokierto -> "Toistot (per puoli)"
+    await selectExerciseOption(user, 'Liike', 'Olkapää ulkokierto');
+    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+
+    // Vipunosto (talja) -> "Toistot (per puoli)"
+    await user.click(screen.getByLabelText('Liike'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Liike' })).getByRole('option', {
+        name: 'Vipunosto',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Vipunosto vaihtoehdot' })).getByRole('option', {
+        name: 'Talja',
+      }),
+    );
+    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+
+    // Alakroppa -> Kyykky (1-j) -> "Toistot (per puoli)"
+    await user.click(
+      within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
+        name: 'Alakroppa',
+      }),
+    );
+    await user.click(screen.getByLabelText('Liike'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Liike' })).getByRole('option', {
+        name: 'Kyykky',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Kyykky vaihtoehdot' })).getByRole('option', {
+        name: '1-j',
+      }),
+    );
+    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+
+    // Admin (Joel) toggles "Per puoli" ON for Kulmasoutu in Asetukset
+    await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
+    await user.click(screen.getByRole('button', { name: /Muokkaa liikkeen Kulmasoutu nimeä/i }));
+    const perSideSwitch = screen.getByRole('switch', { name: 'Per puoli liikkeelle Kulmasoutu' });
+    expect(perSideSwitch).toHaveAttribute('aria-checked', 'false');
+    await user.click(perSideSwitch);
+    expect(perSideSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('button', { name: /Tallenna liikkeen Kulmasoutu nimi/i }));
+
+    expect(store.getSnapshot().exercises.find((e) => e.id === customRow.id)?.isPerSide).toBe(true);
+    expect(screen.getByText(/Yläkroppa · Käsipaino \(x1\) \(kg\) · Per puoli/i)).toBeInTheDocument();
+
+    // Back in Treeni, Kulmasoutu now shows "Toistot (per puoli)"
+    await user.click(screen.getByRole('tab', { name: /Treeni/i }));
+    await user.click(
+      within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
+        name: 'Yläkroppa',
+      }),
+    );
+    await selectExerciseOption(user, 'Liike', 'Kulmasoutu');
+    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
 
     store.dispose();
   });

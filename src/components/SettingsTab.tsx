@@ -24,6 +24,7 @@ import {
   getExerciseCategoryLabel,
   getExerciseGroupLabel,
   isBodyweightModeCategory,
+  isPerSideExercise,
   sortExercisesAlphabetically,
 } from '../lib/finnish';
 import { AVATAR_COLOR_SWATCHES } from '../lib/seedData';
@@ -52,6 +53,7 @@ export function SettingsTab() {
   const [renameExerciseBodyGroup, setRenameExerciseBodyGroup] = useState<ExerciseGroup>('upper');
   const [renameExerciseCategory, setRenameExerciseCategory] =
     useState<ExerciseCategory>('barbell');
+  const [renameExercisePerSide, setRenameExercisePerSide] = useState<boolean>(false);
   const [isDeletedDropdownOpen, setIsDeletedDropdownOpen] = useState<boolean>(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const [restoreMessage, setRestoreMessage] = useState<string | null>(null);
@@ -146,13 +148,16 @@ export function SettingsTab() {
         mainUser.id,
         renameExerciseBodyGroup,
         effectiveCategory,
+        renameExercisePerSide,
       );
       setRenamingExerciseId(null);
       setRenameExerciseInput('');
       const groupChanged = previous && previous.bodyGroup !== updated.bodyGroup;
       const categoryChanged = previous && previous.category !== updated.category;
+      const perSideChanged =
+        previous && isPerSideExercise(previous) !== isPerSideExercise(updated);
       setExerciseMessage(
-        groupChanged || categoryChanged
+        groupChanged || categoryChanged || perSideChanged
           ? `Liike päivitetty: ${updated.name} (${getExerciseGroupLabel(updated.bodyGroup)})`
           : `Liikkeen nimi päivitetty: ${updated.name}`,
       );
@@ -661,6 +666,26 @@ export function SettingsTab() {
                       })}
                     </div>
                   </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span
+                      className="text-[11px] font-bold"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Toistot per puoli
+                    </span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={renameExercisePerSide}
+                      aria-label={`Per puoli liikkeelle ${ex.name}`}
+                      onClick={() => setRenameExercisePerSide((v) => !v)}
+                      className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                        renameExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
+                      }`}
+                    >
+                      {renameExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
+                    </button>
+                  </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       Päivittyy myös kaikkiin aiempiin treeneihin
@@ -701,6 +726,7 @@ export function SettingsTab() {
                   <div className="truncate text-sm font-bold">{ex.name}</div>
                   <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     {getExerciseGroupLabel(ex.bodyGroup)} · {categoryLabel}
+                    {isPerSideExercise(ex) ? ' · Per puoli' : ''}
                   </div>
                 </div>
 
@@ -739,6 +765,7 @@ export function SettingsTab() {
                             setRenameExerciseCategory(
                               isBodyweightModeCategory(ex.category) ? 'bodyweight' : ex.category,
                             );
+                            setRenameExercisePerSide(isPerSideExercise(ex));
                           }}
                           aria-label={`Muokkaa liikkeen ${ex.name} nimeä`}
                           className="rounded-lg p-1.5 transition hover:opacity-80"

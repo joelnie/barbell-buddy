@@ -18,6 +18,7 @@ import { computeSessionExpiryIso, formatLocalDate, isSessionActiveAt } from './d
 import {
   compareExercisesAlphabetically,
   inferExerciseBodyGroup,
+  isPerSideExercise,
   isValidExerciseCategory,
   isValidExerciseGroup,
   localizeExerciseName,
@@ -38,6 +39,7 @@ interface ExerciseRow {
   name: string;
   category: ExerciseCategory;
   body_group?: ExerciseGroup | null;
+  is_per_side?: boolean | null;
   is_builtin: boolean;
   sort_order: number;
   created_at: string;
@@ -292,6 +294,7 @@ export class SupabaseRealtimeStore implements DataStore {
         bodyGroup: isValidExerciseGroup(r.body_group)
           ? r.body_group
           : inferExerciseBodyGroup(r.name, r.category),
+        isPerSide: typeof r.is_per_side === 'boolean' ? r.is_per_side : undefined,
         isBuiltin: r.is_builtin,
         sortOrder: r.sort_order,
         createdAt: r.created_at,
@@ -654,6 +657,7 @@ export class SupabaseRealtimeStore implements DataStore {
       name: localizeExerciseName(r.name),
       category: r.category,
       bodyGroup: isValidExerciseGroup(r.body_group) ? r.body_group : bodyGroup,
+      isPerSide: typeof r.is_per_side === 'boolean' ? r.is_per_side : undefined,
       isBuiltin: r.is_builtin,
       sortOrder: r.sort_order,
       createdAt: r.created_at,
@@ -713,6 +717,7 @@ export class SupabaseRealtimeStore implements DataStore {
     actingLifterId: string,
     newBodyGroup?: ExerciseGroup,
     newCategory?: ExerciseCategory,
+    newIsPerSide?: boolean,
   ): Promise<Exercise> {
     const trimmed = newName.trim();
     if (!trimmed) throw new Error('Anna liikkeen nimi.');
@@ -730,40 +735,61 @@ export class SupabaseRealtimeStore implements DataStore {
       acting_lifter_id: actingLifterId,
       new_body_group: newBodyGroup ?? null,
       new_category: newCategory ?? null,
+      new_is_per_side: newIsPerSide ?? null,
     });
 
     if (error?.code === 'PGRST202') {
-      const categoryChanged =
-        newCategory !== undefined && existing && existing.category !== newCategory;
-      if (categoryChanged) {
+      const perSideChanged =
+        newIsPerSide !== undefined && existing && isPerSideExercise(existing) !== newIsPerSide;
+      if (perSideChanged) {
         throw new Error(
-          'Painotyypin muokkaus vaatii Supabase-migraation (20261207_admin_edit_exercise_category.sql).',
+          'Per puoli -asetuksen muokkaus vaatii Supabase-migraation (20261207_exercise_is_per_side.sql).',
         );
       }
 
-      const fallback4 = await this.client.rpc('admin_rename_exercise', {
+      const fallback5 = await this.client.rpc('admin_rename_exercise', {
         target_exercise_id: targetExerciseId,
         new_name: trimmed,
         acting_lifter_id: actingLifterId,
         new_body_group: newBodyGroup ?? null,
+        new_category: newCategory ?? null,
       });
 
-      if (fallback4.error?.code === 'PGRST202') {
-        const groupChanged =
-          newBodyGroup !== undefined && existing && existing.bodyGroup !== newBodyGroup;
-        if (groupChanged) {
+      if (fallback5.error?.code === 'PGRST202') {
+        const categoryChanged =
+          newCategory !== undefined && existing && existing.category !== newCategory;
+        if (categoryChanged) {
           throw new Error(
-            'Liikeryhmän muokkaus vaatii Supabase-migraation (20261201_admin_edit_exercise_body_group.sql).',
+            'Painotyypin muokkaus vaatii Supabase-migraation (20261207_exercise_is_per_side.sql).',
           );
         }
-        const legacyRes = await this.client.rpc('admin_rename_exercise', {
+
+        const fallback4 = await this.client.rpc('admin_rename_exercise', {
           target_exercise_id: targetExerciseId,
           new_name: trimmed,
           acting_lifter_id: actingLifterId,
+          new_body_group: newBodyGroup ?? null,
         });
-        if (legacyRes.error) throw new Error(legacyRes.error.message);
-      } else if (fallback4.error) {
-        throw new Error(fallback4.error.message);
+
+        if (fallback4.error?.code === 'PGRST202') {
+          const groupChanged =
+            newBodyGroup !== undefined && existing && existing.bodyGroup !== newBodyGroup;
+          if (groupChanged) {
+            throw new Error(
+              'Liikeryhmän muokkaus vaatii Supabase-migraation (20261207_exercise_is_per_side.sql).',
+            );
+          }
+          const legacyRes = await this.client.rpc('admin_rename_exercise', {
+            target_exercise_id: targetExerciseId,
+            new_name: trimmed,
+            acting_lifter_id: actingLifterId,
+          });
+          if (legacyRes.error) throw new Error(legacyRes.error.message);
+        } else if (fallback4.error) {
+          throw new Error(fallback4.error.message);
+        }
+      } else if (fallback5.error) {
+        throw new Error(fallback5.error.message);
       }
     } else if (error) {
       throw new Error(error.message);
