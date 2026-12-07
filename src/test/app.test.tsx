@@ -21,6 +21,34 @@ import {
   getRepsSliderStops,
   getWeightSliderStopsForExercise,
 } from '../lib/sliderOptions';
+import {
+  buildExerciseMenuEntries,
+  formatVariantLabel,
+  parseExerciseVariantName,
+} from '../lib/exerciseGrouping';
+
+async function selectExerciseOption(
+  user: ReturnType<typeof userEvent.setup>,
+  triggerLabel: 'Liike' | 'Kehityksen liike',
+  exerciseName: string,
+) {
+  await user.click(screen.getByLabelText(triggerLabel));
+  const listbox = screen.getByRole('listbox', { name: triggerLabel });
+  await user.click(within(listbox).getByRole('option', { name: exerciseName }));
+}
+
+async function getExerciseMenuOptionLabels(
+  user: ReturnType<typeof userEvent.setup>,
+  triggerLabel: 'Liike' | 'Kehityksen liike',
+): Promise<string[]> {
+  await user.click(screen.getByLabelText(triggerLabel));
+  const listbox = screen.getByRole('listbox', { name: triggerLabel });
+  const labels = within(listbox)
+    .getAllByRole('option')
+    .map((opt) => opt.textContent ?? '');
+  await user.click(screen.getByRole('button', { name: 'Sulje' }));
+  return labels;
+}
 
 async function enterJoelKeypadPin(user: ReturnType<typeof userEvent.setup>, digits: string[]) {
   const dialog = await screen.findByRole('dialog', { name: /vaihda käyttäjäksi joel/i });
@@ -232,7 +260,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // Julie can also log a set for Leevi directly from her UI using the 2-step group + exercise picker and sliders
     await user.click(screen.getByRole('button', { name: 'Leevi' }));
     await user.click(within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', { name: 'Alakroppa' }));
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-squat');
+    await selectExerciseOption(user, 'Liike', 'Kyykky');
 
     const squatEx = STARTER_EXERCISES.find((e) => e.id === 'ex-squat')!;
     const squatStops = getWeightSliderStopsForExercise(squatEx);
@@ -376,9 +404,15 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
 
     // Starting a new session defaults to Penkkipunnerrus; select Leuanveto to test pull-up wheel stops
-    expect(screen.getByLabelText('Liike')).toHaveValue('ex-bench-press');
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-pullups');
-    expect(screen.getByLabelText('Liike')).toHaveValue('ex-pullups');
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-bench-press',
+    );
+    await selectExerciseOption(user, 'Liike', 'Leuanveto');
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-pullups',
+    );
 
     // Info range widgets ("1–30", "Kumi–+30") are dropped
     expect(screen.queryByText('1–30')).not.toBeInTheDocument();
@@ -449,7 +483,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // 4. Switch to Alakroppa -> Maastaveto -> minimum stop is 25 kg (index 0), top stop is 180 kg (index 62)
     const groupBar = screen.getByRole('group', { name: 'Liikeryhmä' });
     await user.click(within(groupBar).getByRole('button', { name: 'Alakroppa' }));
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-deadlift');
+    await selectExerciseOption(user, 'Liike', 'Maastaveto');
     fireEvent.change(weightSlider, { target: { value: '0' } });
     expect(weightSlider).toHaveAttribute('aria-valuetext', '25 kg');
     fireEvent.change(weightSlider, { target: { value: '62' } });
@@ -457,7 +491,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     // Switch back to Yläkroppa -> Leuanveto -> smartly snaps back to Julie's last Pull-up set (+12.5 kg x 5 toistoa)
     await user.click(within(groupBar).getByRole('button', { name: 'Yläkroppa' }));
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-pullups');
+    await selectExerciseOption(user, 'Liike', 'Leuanveto');
     expect(weightSlider).toHaveAttribute('aria-valuetext', '+12.5 kg');
     expect(repsSlider).toHaveAttribute('aria-valuetext', '5 toistoa');
 
@@ -801,12 +835,15 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     const weightSlider = screen.getByRole('slider', { name: 'Paino' });
 
     // New session starts on Penkkipunnerrus and immediately defaults to Joel's last Penkkipunnerrus (97.5 kg x 4)
-    expect(screen.getByLabelText('Liike')).toHaveValue('ex-bench-press');
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-bench-press',
+    );
     expect(weightSlider).toHaveAttribute('aria-valuetext', '97.5 kg');
     expect(repsSlider).toHaveAttribute('aria-valuetext', '4 toistoa');
 
     // Selecting Leuanveto immediately defaults to Joel's last Leuanveto (+17.5 kg x 6)
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-pullups');
+    await selectExerciseOption(user, 'Liike', 'Leuanveto');
     expect(weightSlider).toHaveAttribute('aria-valuetext', '+17.5 kg');
     expect(repsSlider).toHaveAttribute('aria-valuetext', '6 toistoa');
 
@@ -816,7 +853,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(repsSlider).toHaveAttribute('aria-valuetext', '11 toistoa');
 
     // Switch exercise to Penkkipunnerrus -> defaults to Julie's last Penkkipunnerrus (52.5 kg x 9)
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-bench-press');
+    await selectExerciseOption(user, 'Liike', 'Penkkipunnerrus');
     expect(weightSlider).toHaveAttribute('aria-valuetext', '52.5 kg');
     expect(repsSlider).toHaveAttribute('aria-valuetext', '9 toistoa');
 
@@ -826,7 +863,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(repsSlider).toHaveAttribute('aria-valuetext', '4 toistoa');
 
     // Switch exercise to Vinopenkki käsipainoilla -> Weight slider label updates to "Paino (x2)"
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-incline-db-bench');
+    await selectExerciseOption(user, 'Liike', 'Vinopenkki käsipainoilla');
     expect(screen.getByRole('slider', { name: 'Paino (x2)' })).toBeInTheDocument();
 
     // Store enforces max 20 reps
@@ -1240,11 +1277,11 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
 
     // Vinopenkki käsipainoilla (Käsipaino x2) shows "Paino (x2)"
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-incline-db-bench');
+    await selectExerciseOption(user, 'Liike', 'Vinopenkki käsipainoilla');
     expect(screen.getByRole('slider', { name: 'Paino (x2)' })).toBeInTheDocument();
 
     // Yliveto (migrated to Käsipaino x1) shows "Paino" (NOT "Paino (x2)") and starts from 1 kg stop
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-yliveto');
+    await selectExerciseOption(user, 'Liike', 'Yliveto');
     expect(screen.queryByRole('slider', { name: 'Paino (x2)' })).not.toBeInTheDocument();
     const weightSlider = screen.getByRole('slider', { name: 'Paino' });
     fireEvent.change(weightSlider, { target: { value: '0' } });
@@ -1298,7 +1335,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
 
     // 1. Select Penkkipunnerrus and log a set -> shows 1-second confirmation toast & expanded group
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-bench-press');
+    await selectExerciseOption(user, 'Liike', 'Penkkipunnerrus');
     await user.click(screen.getByRole('button', { name: /Lisää sarja \(Julie\)/i }));
 
     expect(await screen.findByTestId('set-added-toast')).toHaveTextContent(/Sarja lisätty!/i);
@@ -1322,7 +1359,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: 'Alakroppa',
       }),
     );
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-squat');
+    await selectExerciseOption(user, 'Liike', 'Kyykky');
     await user.click(screen.getByRole('button', { name: /Lisää sarja \(Julie\)/i }));
 
     const squatGroup = await screen.findByTestId('session-exercise-group-ex-squat');
@@ -1337,7 +1374,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(within(benchGroup).getByText(/60 kg × 6 toistoa/i)).toBeInTheDocument();
 
     // 3. Select Maastaveto and customize Toistot (12) & Paino (95 kg -> index 28), then switch Treeni -> Historia -> Treeni
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-deadlift');
+    await selectExerciseOption(user, 'Liike', 'Maastaveto');
     fireEvent.change(screen.getByRole('slider', { name: 'Toistot' }), {
       target: { value: '11' }, // 12 toistoa
     });
@@ -1358,7 +1395,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(await screen.findByText(/Aiemmat treenit/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /Treeni/i }));
-    expect(await screen.findByLabelText('Liike')).toHaveValue('ex-deadlift');
+    expect(await screen.findByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-deadlift',
+    );
     expect(screen.getByRole('slider', { name: 'Toistot' })).toHaveAttribute(
       'aria-valuetext',
       '12 toistoa',
@@ -1663,7 +1703,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     const sparklinesSection = screen.getByTestId('exercise-sparklines');
     await user.click(within(sparklinesSection).getByRole('button', { name: /Kyykky/i }));
 
-    expect(await screen.findByLabelText('Kehityksen liike')).toHaveValue('ex-squat');
+    expect(await screen.findByLabelText('Kehityksen liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-squat',
+    );
     expect(
       within(screen.getByRole('group', { name: 'Kehitysmittari' })).getByRole('button', {
         name: /Arvioitu 1RM/i,
@@ -1762,7 +1805,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: 'Alakroppa',
       }),
     );
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-squat');
+    await selectExerciseOption(user, 'Liike', 'Kyykky');
     const julieSquatBox = await screen.findByTestId('previous-exercise-sets');
     expect(within(julieSquatBox).getByText('8 × 65 kg')).toBeInTheDocument();
 
@@ -1811,43 +1854,30 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // 1. Treeni exercise select options are strictly alphabetical (A–Ö) within each body group
     await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
-    const sessionSelect = screen.getByLabelText('Liike');
-    expect(
-      within(sessionSelect)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(expectedUpperOrder);
+    expect(await getExerciseMenuOptionLabels(user, 'Liike')).toEqual(expectedUpperOrder);
 
     await user.click(
       within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
         name: 'Alakroppa',
       }),
     );
-    expect(
-      within(sessionSelect)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(expectedLowerOrder);
+    expect(await getExerciseMenuOptionLabels(user, 'Liike')).toEqual(expectedLowerOrder);
 
     // 2. Kehitys exercise select options are strictly alphabetical within each group AND PR heading toggles on Arvioitu 1RM
     await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
-    const progressSelect = await screen.findByLabelText('Kehityksen liike');
-    expect(
-      within(progressSelect)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(expectedUpperOrder);
+    await screen.findByLabelText('Kehityksen liike');
+    expect(await getExerciseMenuOptionLabels(user, 'Kehityksen liike')).toEqual(
+      expectedUpperOrder,
+    );
 
     await user.click(
       within(screen.getByRole('group', { name: 'Kehityksen liikeryhmä' })).getByRole('button', {
         name: 'Alakroppa',
       }),
     );
-    expect(
-      within(progressSelect)
-        .getAllByRole('option')
-        .map((opt) => opt.textContent),
-    ).toEqual(expectedLowerOrder);
+    expect(await getExerciseMenuOptionLabels(user, 'Kehityksen liike')).toEqual(
+      expectedLowerOrder,
+    );
 
     await user.click(
       within(screen.getByRole('group', { name: 'Kehityksen liikeryhmä' })).getByRole('button', {
@@ -1874,7 +1904,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     // Switching to Leuanveto (Kehonpaino mode, where 1RM does not apply) shows "Porukan omat ennätykset",
     // while switching Leuanveto to "+ Kilot" restores "Porukan arvioidut ykkösmaksimit"
-    await user.selectOptions(progressSelect, 'ex-pullups');
+    await selectExerciseOption(user, 'Kehityksen liike', 'Leuanveto');
     expect(
       screen.getByRole('heading', { name: 'Porukan omat ennätykset' }),
     ).toBeInTheDocument();
@@ -1930,7 +1960,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // 1. Start Session #1 -> defaults to Penkkipunnerrus (not Alatalja or Kyykky, and not Vinopenkki käsipainoilla)
     await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
-    expect(screen.getByLabelText('Liike')).toHaveValue('ex-bench-press');
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-bench-press',
+    );
 
     // 2. Switch group to Alakroppa -> Kyykky and adjust sliders -> preserved across Treeni -> Historia -> Kehitys -> Treeni
     await user.click(
@@ -1938,7 +1971,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: 'Alakroppa',
       }),
     );
-    await user.selectOptions(screen.getByLabelText('Liike'), 'ex-squat');
+    await selectExerciseOption(user, 'Liike', 'Kyykky');
     fireEvent.change(screen.getByRole('slider', { name: 'Toistot' }), {
       target: { value: '9' }, // 10 toistoa
     });
@@ -1950,7 +1983,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
     await user.click(screen.getByRole('tab', { name: /Treeni/i }));
 
-    expect(await screen.findByLabelText('Liike')).toHaveValue('ex-squat');
+    expect(await screen.findByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      'ex-squat',
+    );
     expect(screen.getByRole('slider', { name: 'Toistot' })).toHaveAttribute(
       'aria-valuetext',
       '10 toistoa',
@@ -1972,8 +2008,8 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
 
     const exerciseSelect = await screen.findByLabelText('Liike');
-    expect(exerciseSelect).toHaveValue('ex-bench-press');
-    expect(within(exerciseSelect).getByRole('option', { name: 'Penkki' })).toBeInTheDocument();
+    expect(exerciseSelect).toHaveAttribute('data-selected-exercise-id', 'ex-bench-press');
+    expect(exerciseSelect).toHaveTextContent('Penkki');
 
     const renamedBench = store.getSnapshot().exercises.find((e) => e.id === 'ex-bench-press')!;
     const benchOpts = getRawWeightOptionsForExercise(renamedBench);
@@ -2013,19 +2049,15 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       'aria-pressed',
       'true',
     );
-    expect(
-      within(sessionSelect)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Leuanveto', 'Penkkipunnerrus', 'Vinopenkki käsipainoilla']);
+    expect(await getExerciseMenuOptionLabels(user, 'Liike')).toEqual([
+      'Leuanveto',
+      'Penkkipunnerrus',
+      'Vinopenkki käsipainoilla',
+    ]);
 
     // Switch to Alakroppa -> only lower-body exercises shown
     await user.click(within(sessionGroupBar).getByRole('button', { name: 'Alakroppa' }));
-    expect(
-      within(sessionSelect)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Kyykky', 'Maastaveto']);
+    expect(await getExerciseMenuOptionLabels(user, 'Liike')).toEqual(['Kyykky', 'Maastaveto']);
 
     // Switch to Keskikroppa (empty initially) -> disabled select & disabled Add Set button
     await user.click(within(sessionGroupBar).getByRole('button', { name: 'Keskikroppa' }));
@@ -2047,11 +2079,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     // Newly added core exercise is now selectable under Keskikroppa
     expect(sessionSelect).toBeEnabled();
-    expect(
-      within(sessionSelect)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Vatsarutistus']);
+    expect(await getExerciseMenuOptionLabels(user, 'Liike')).toEqual(['Vatsarutistus']);
 
     // 4. SettingsTab also prompts for group before allowing "Lisää liike"
     await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
@@ -2076,21 +2104,18 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // 5. Kehitys tab also uses 2-step group -> exercise selection
     await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
     const progressGroupBar = await screen.findByRole('group', { name: 'Kehityksen liikeryhmä' });
-    const progressSelect = screen.getByLabelText('Kehityksen liike');
 
     await user.click(within(progressGroupBar).getByRole('button', { name: 'Keskikroppa' }));
-    expect(
-      within(progressSelect)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Vatsarutistus']);
+    expect(await getExerciseMenuOptionLabels(user, 'Kehityksen liike')).toEqual([
+      'Vatsarutistus',
+    ]);
 
     await user.click(within(progressGroupBar).getByRole('button', { name: 'Alakroppa' }));
-    expect(
-      within(progressSelect)
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Jalkaprässi', 'Kyykky', 'Maastaveto']);
+    expect(await getExerciseMenuOptionLabels(user, 'Kehityksen liike')).toEqual([
+      'Jalkaprässi',
+      'Kyykky',
+      'Maastaveto',
+    ]);
 
     store.dispose();
   });
@@ -2140,11 +2165,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
     const progressGroupBar = await screen.findByRole('group', { name: 'Kehityksen liikeryhmä' });
     await user.click(within(progressGroupBar).getByRole('button', { name: 'Keskikroppa' }));
-    expect(
-      within(screen.getByLabelText('Kehityksen liike'))
-        .getAllByRole('option')
-        .map((o) => o.textContent),
-    ).toEqual(['Pallof-punnerrus']);
+    expect(await getExerciseMenuOptionLabels(user, 'Kehityksen liike')).toEqual([
+      'Pallof-punnerrus',
+    ]);
 
     store.dispose();
   });
@@ -2207,6 +2230,166 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       within(settingsCategorySelect).getByRole('option', { name: 'Smith (tanko = 0 kg)' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/Yläkroppa · Smith \(tanko = 0 kg\)/i)).toBeInTheDocument();
+
+    store.dispose();
+  });
+
+  it('groups bracketed exercise variants into a single base entry with a continuation sub-step in both Treeni and Kehitys', async () => {
+    // 1. Unit checks for parsing and formatting bracketed variants
+    expect(parseExerciseVariantName('Pystypunnerrus (kp)')).toEqual({
+      baseName: 'Pystypunnerrus',
+      variant: 'kp',
+    });
+    expect(parseExerciseVariantName('Penkki')).toEqual({
+      baseName: 'Penkki',
+      variant: null,
+    });
+    expect(formatVariantLabel('kp')).toBe('KP');
+    expect(formatVariantLabel('laite')).toBe('Laite');
+    expect(formatVariantLabel('smith')).toBe('Smith');
+    expect(formatVariantLabel('talja')).toBe('Talja');
+
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-grouped-exercise-variants' });
+    await store.initialize();
+
+    const pystyKp = await store.addExercise({
+      name: 'Pystypunnerrus (kp)',
+      category: 'dumbbell',
+      bodyGroup: 'upper',
+    });
+    const pystyLaite = await store.addExercise({
+      name: 'Pystypunnerrus (laite)',
+      category: 'machine',
+      bodyGroup: 'upper',
+    });
+    const pystySmith = await store.addExercise({
+      name: 'Pystypunnerrus (smith)',
+      category: 'smith',
+      bodyGroup: 'upper',
+    });
+    const ojentajatTalja = await store.addExercise({
+      name: 'Ojentajat (talja)',
+      category: 'machine',
+      bodyGroup: 'upper',
+    });
+
+    const upperEntries = buildExerciseMenuEntries(
+      store.getSnapshot().exercises.filter((e) => e.bodyGroup === 'upper'),
+    );
+    const pystyGroup = upperEntries.find((e) => e.baseName === 'Pystypunnerrus');
+    expect(pystyGroup?.kind).toBe('group');
+    if (pystyGroup?.kind === 'group') {
+      expect(pystyGroup.variants.map((v) => v.label)).toEqual(['KP', 'Laite', 'Smith']);
+    }
+    const ojentajatGroup = upperEntries.find((e) => e.baseName === 'Ojentajat');
+    expect(ojentajatGroup?.kind).toBe('group');
+    if (ojentajatGroup?.kind === 'group') {
+      expect(ojentajatGroup.variants.map((v) => v.label)).toEqual(['Talja']);
+    }
+
+    localStorage.setItem('grouped-variant-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="grouped-variant-user" />);
+
+    // 2. Treeni tab: only one "Pystypunnerrus" and one "Ojentajat" in step 1
+    await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
+    await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
+
+    await user.click(screen.getByLabelText('Liike'));
+    const sessionListbox = screen.getByRole('listbox', { name: 'Liike' });
+    const step1Labels = within(sessionListbox)
+      .getAllByRole('option')
+      .map((opt) => opt.textContent);
+    expect(step1Labels).toContain('Pystypunnerrus');
+    expect(step1Labels).toContain('Ojentajat');
+    expect(step1Labels).not.toContain('Pystypunnerrus (kp)');
+    expect(step1Labels).not.toContain('Pystypunnerrus (laite)');
+    expect(step1Labels).not.toContain('Pystypunnerrus (smith)');
+    expect(step1Labels).not.toContain('Ojentajat (talja)');
+
+    // Clicking "Pystypunnerrus" opens continuation sub-step with KP, Laite, Smith
+    await user.click(within(sessionListbox).getByRole('option', { name: 'Pystypunnerrus' }));
+    const variantListbox = screen.getByRole('listbox', { name: 'Pystypunnerrus vaihtoehdot' });
+    expect(
+      within(variantListbox)
+        .getAllByRole('option')
+        .map((opt) => opt.textContent),
+    ).toEqual(['KP', 'Laite', 'Smith']);
+
+    // Back button returns to step 1, then select Ojentajat -> Talja
+    await user.click(screen.getByRole('button', { name: /Takaisin/i }));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Liike' })).getByRole('option', {
+        name: 'Ojentajat',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Ojentajat vaihtoehdot' })).getByRole('option', {
+        name: 'Talja',
+      }),
+    );
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      ojentajatTalja.id,
+    );
+    expect(screen.getByLabelText('Liike')).toHaveTextContent('Ojentajat (talja)');
+
+    // Select Pystypunnerrus -> Smith in Treeni
+    await user.click(screen.getByLabelText('Liike'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Liike' })).getByRole('option', {
+        name: 'Pystypunnerrus',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Pystypunnerrus vaihtoehdot' })).getByRole(
+        'option',
+        { name: 'Smith' },
+      ),
+    );
+    expect(screen.getByLabelText('Liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      pystySmith.id,
+    );
+    expect(screen.getByLabelText('Liike')).toHaveTextContent('Pystypunnerrus (smith)');
+
+    // 3. Kehitys tab: same grouped 2-step flow
+    await user.click(screen.getByRole('tab', { name: /Kehitys/i }));
+    await user.click(await screen.findByLabelText('Kehityksen liike'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Kehityksen liike' })).getByRole('option', {
+        name: 'Pystypunnerrus',
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Pystypunnerrus vaihtoehdot' })).getByRole(
+        'option',
+        { name: 'KP' },
+      ),
+    );
+    expect(screen.getByLabelText('Kehityksen liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      pystyKp.id,
+    );
+    expect(screen.getByLabelText('Kehityksen liike')).toHaveTextContent('Pystypunnerrus (kp)');
+
+    // Switch to Laite variant and verify active badge in step 1
+    await user.click(screen.getByLabelText('Kehityksen liike'));
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Kehityksen liike' })).getByRole('option', {
+        name: /Pystypunnerrus/i,
+      }),
+    );
+    await user.click(
+      within(screen.getByRole('listbox', { name: 'Pystypunnerrus vaihtoehdot' })).getByRole(
+        'option',
+        { name: 'Laite' },
+      ),
+    );
+    expect(screen.getByLabelText('Kehityksen liike')).toHaveAttribute(
+      'data-selected-exercise-id',
+      pystyLaite.id,
+    );
 
     store.dispose();
   });

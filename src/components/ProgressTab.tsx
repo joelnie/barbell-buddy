@@ -16,6 +16,7 @@ import {
   type WeightedProgressMetric,
 } from '../lib/metrics';
 import type { Exercise, ExerciseGroup, PullupMode } from '../types/models';
+import { GroupedExerciseSelector } from './GroupedExerciseSelector';
 import { LifterInsightsView } from './LifterInsightsView';
 
 type ProgressViewMode = 'crew' | 'lifter';
@@ -344,24 +345,13 @@ export function ProgressTab() {
                 })}
               </div>
 
-              <select
+              <GroupedExerciseSelector
                 id="progress-exercise-select"
-                aria-label="Kehityksen liike"
-                value={selectedExercise?.id ?? ''}
-                disabled={exercisesInSelectedGroup.length === 0}
-                onChange={(e) => setSelectedExerciseId(e.target.value)}
-                className="bb-input w-full px-3.5 py-2.5 text-sm font-bold disabled:opacity-60"
-              >
-                {exercisesInSelectedGroup.length === 0 ? (
-                  <option value="">Ei liikkeitä tässä ryhmässä</option>
-                ) : (
-                  exercisesInSelectedGroup.map((ex) => (
-                    <option key={ex.id} value={ex.id}>
-                      {ex.name}
-                    </option>
-                  ))
-                )}
-              </select>
+                ariaLabel="Kehityksen liike"
+                exercises={exercisesInSelectedGroup}
+                selectedExerciseId={selectedExercise?.id ?? ''}
+                onSelect={setSelectedExerciseId}
+              />
             </div>
 
             {selectedExercise?.category === 'pullup' && (
