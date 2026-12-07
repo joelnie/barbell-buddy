@@ -1,6 +1,7 @@
 import type { Exercise, PullupMode, WorkoutSet } from '../types/models';
 import {
   isBenchPressExercise,
+  isBodyweightModeCategory,
   isDeadliftExercise,
   isSquatExercise,
 } from './finnish';
@@ -71,7 +72,7 @@ export function getRepsSliderStops(): SliderStop[] {
 }
 
 export function getRawWeightOptionsForExercise(exercise: Exercise): readonly RawWeightOption[] {
-  if (exercise.category === 'pullup') {
+  if (isBodyweightModeCategory(exercise.category)) {
     return PULLUP_RAW_WEIGHT_OPTIONS;
   }
 
@@ -81,10 +82,6 @@ export function getRawWeightOptionsForExercise(exercise: Exercise): readonly Raw
 
   if (exercise.category === 'dumbbell_single') {
     return SINGLE_DUMBBELL_RAW_WEIGHT_OPTIONS;
-  }
-
-  if (exercise.category === 'bodyweight') {
-    return ['Bodyweight'];
   }
 
   if (exercise.category === 'smith') {
@@ -138,7 +135,7 @@ export function getWeightSliderStopsForExercise(exercise: Exercise): SliderStop[
 
     const formatted = formatWeightNumber(opt);
 
-    if (exercise.category === 'pullup') {
+    if (isBodyweightModeCategory(exercise.category)) {
       return {
         key: `plus-${formatted}`,
         rawValue: opt,
@@ -175,7 +172,7 @@ export function mapWeightStopToSetPayload(
   exercise: Exercise,
   stop: SliderStop,
 ): { pullupMode: PullupMode | null; weightKg: number | null } {
-  if (exercise.category === 'pullup') {
+  if (isBodyweightModeCategory(exercise.category)) {
     if (stop.rawValue === 'Assisted') {
       return { pullupMode: 'assisted', weightKg: null };
     }
@@ -185,7 +182,7 @@ export function mapWeightStopToSetPayload(
     return { pullupMode: 'weighted', weightKg: stop.rawValue };
   }
 
-  if (exercise.category === 'bodyweight' || stop.rawValue === 'Bodyweight' || stop.rawValue === 'Assisted') {
+  if (stop.rawValue === 'Bodyweight' || stop.rawValue === 'Assisted') {
     return { pullupMode: null, weightKg: null };
   }
 
@@ -210,7 +207,7 @@ function findNearestNumericStopIndex(stops: readonly SliderStop[], targetKg: num
 
 export function resolveInitialRepsIndex(exercise: Exercise, lastSet?: WorkoutSet): number {
   const defaultReps =
-    exercise.category === 'pullup' || exercise.category === 'smith'
+    isBodyweightModeCategory(exercise.category) || exercise.category === 'smith'
       ? 8
       : exercise.category === 'barbell'
         ? 6
@@ -228,7 +225,7 @@ export function resolveInitialWeightIndex(
 ): number {
   if (stops.length <= 1) return 0;
 
-  if (exercise.category === 'pullup') {
+  if (isBodyweightModeCategory(exercise.category)) {
     if (!lastSet) {
       const bwIdx = stops.findIndex((s) => s.rawValue === 'Bodyweight');
       return bwIdx >= 0 ? bwIdx : 0;
@@ -237,15 +234,15 @@ export function resolveInitialWeightIndex(
       const idx = stops.findIndex((s) => s.rawValue === 'Assisted');
       return idx >= 0 ? idx : 0;
     }
-    if (lastSet.pullupMode === 'bodyweight' || !lastSet.weightKg || lastSet.weightKg <= 0) {
+    if (
+      lastSet.pullupMode === 'bodyweight' ||
+      lastSet.weightKg === null ||
+      lastSet.weightKg <= 0
+    ) {
       const idx = stops.findIndex((s) => s.rawValue === 'Bodyweight');
       return idx >= 0 ? idx : 0;
     }
     return findNearestNumericStopIndex(stops, lastSet.weightKg);
-  }
-
-  if (exercise.category === 'bodyweight') {
-    return 0;
   }
 
   if (lastSet && lastSet.weightKg !== null) {

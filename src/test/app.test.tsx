@@ -380,7 +380,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(machineOpts[machineOpts.length - 1]).toBe(120);
     expect(machineOpts).toHaveLength(48);
 
-    // Custom bodyweight exercise uses ['Bodyweight']
+    // Custom bodyweight exercise uses unified Kuminauha / Kehonpaino / +kg stops
     expect(
       getRawWeightOptionsForExercise({
         id: 'ex-custom-dips',
@@ -391,7 +391,22 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         sortOrder: 100,
         createdAt: '2026-11-24T00:00:00.000Z',
       }),
-    ).toEqual(['Bodyweight']);
+    ).toEqual([
+      'Assisted',
+      'Bodyweight',
+      2.5,
+      5,
+      7.5,
+      10,
+      12.5,
+      15,
+      17.5,
+      20,
+      22.5,
+      25,
+      27.5,
+      30,
+    ]);
   });
 
   it('renders 5-slot scrollable wheel sliders (middle highlighted, ±1 shadier, ±2 barely visible, ±3+ hidden, no range info widgets) and logs sets via drag, wheel, and +/-', async () => {
@@ -2395,6 +2410,85 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       'data-selected-exercise-id',
       pystyLaite.id,
     );
+
+    // 4. Preserves root menu scroll position when opening a variant group and pressing Takaisin
+    await user.click(screen.getByLabelText('Kehityksen liike'));
+    const rootList = screen.getByRole('listbox', { name: 'Kehityksen liike' });
+    rootList.scrollTop = 185;
+    await user.click(within(rootList).getByRole('option', { name: 'Pystypunnerrus' }));
+    await user.click(screen.getByRole('button', { name: /Takaisin/i }));
+    expect(screen.getByRole('listbox', { name: 'Kehityksen liike' }).scrollTop).toBe(185);
+    await user.click(screen.getByRole('button', { name: 'Sulje' }));
+
+    store.dispose();
+  });
+
+  it('combines bodyweight/pullup into one weight type and lets admin (Joel) edit exercise weight types in Asetukset', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-admin-edit-category' });
+    await store.initialize();
+
+    const dippi = await store.addExercise({
+      name: 'Dippi',
+      category: 'bodyweight',
+      bodyGroup: 'upper',
+    });
+
+    // Non-admin Julie cannot change category via store
+    await expect(
+      store.renameExercise(dippi.id, dippi.name, 'lifter-julie', dippi.bodyGroup, 'machine'),
+    ).rejects.toThrow(/Vain Joel/i);
+
+    localStorage.setItem('edit-cat-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="edit-cat-user" />);
+
+    // 1. In Treeni, bodyweight exercise "Dippi" supports Kuminauha / Kehonpaino / +kg
+    await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
+    await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
+
+    // Quick-add dropdown has combined Kehonpaino option and no separate Leuanveto option
+    await user.click(screen.getByRole('button', { name: '+ Uusi liike' }));
+    const quickTypeSelect = screen.getByLabelText('Uuden liikkeen tyyppi');
+    expect(
+      within(quickTypeSelect).getByRole('option', {
+        name: 'Kehonpaino (Kuminauha / Kehonpaino / +kg)',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(quickTypeSelect).queryByRole('option', { name: /Leuanveto/i }),
+    ).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Peruuta' }));
+
+    await selectExerciseOption(user, 'Liike', 'Dippi');
+    const weightSlider = screen.getByRole('slider', { name: 'Paino' });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', 'Kehonpaino');
+    // Select +10 kg (index 5: Assisted=0, Bodyweight=1, 2.5=2, 5=3, 7.5=4, 10=5)
+    fireEvent.change(weightSlider, { target: { value: '5' } });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '+10 kg');
+    await user.click(screen.getByRole('button', { name: /Lisää sarja \(Joel\)/i }));
+    expect(await screen.findByText('+10 kg × 8 toistoa')).toBeInTheDocument();
+
+    // 2. In Asetukset, Joel can change Dippi's weight type from bodyweight to machine
+    await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
+    const settingsCatSelect = screen.getByLabelText('Hallittavan uuden liikkeen kategoria');
+    expect(
+      within(settingsCatSelect).getByRole('option', {
+        name: 'Kehonpaino (Kuminauha / Kehonpaino / +kg)',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(settingsCatSelect).queryByRole('option', { name: /Leuanveto/i }),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Muokkaa liikkeen Dippi nimeä/i }));
+    const editCategorySelect = screen.getByLabelText('Painotyyppi liikkeelle Dippi');
+    expect(editCategorySelect).toHaveValue('bodyweight');
+    await user.selectOptions(editCategorySelect, 'machine');
+    await user.click(screen.getByRole('button', { name: /Tallenna liikkeen Dippi nimi/i }));
+
+    expect(await screen.findByText(/Liike päivitetty: Dippi \(Yläkroppa\)/i)).toBeInTheDocument();
+    expect(store.getSnapshot().exercises.find((e) => e.id === dippi.id)?.category).toBe('machine');
+    expect(screen.getByText(/Yläkroppa · Laite \/ Talja \(kg\)/i)).toBeInTheDocument();
 
     store.dispose();
   });

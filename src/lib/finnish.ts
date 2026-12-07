@@ -10,6 +10,52 @@ export function isValidExerciseGroup(value: unknown): value is ExerciseGroup {
   return value === 'upper' || value === 'lower' || value === 'core';
 }
 
+export function isBodyweightModeCategory(category: ExerciseCategory): boolean {
+  return category === 'bodyweight' || category === 'pullup';
+}
+
+export const EXERCISE_CATEGORY_OPTIONS: readonly {
+  id: ExerciseCategory;
+  label: string;
+}[] = [
+  { id: 'barbell', label: 'Levytanko (kg)' },
+  { id: 'smith', label: 'Smith (tanko = 0 kg)' },
+  { id: 'dumbbell', label: 'Käsipaino (x2) (kg / kp)' },
+  { id: 'dumbbell_single', label: 'Käsipaino (x1) (kg)' },
+  { id: 'machine', label: 'Laite / Talja (kg)' },
+  { id: 'bodyweight', label: 'Kehonpaino (Kuminauha / Kehonpaino / +kg)' },
+];
+
+export function isValidExerciseCategory(value: unknown): value is ExerciseCategory {
+  return (
+    value === 'pullup' ||
+    value === 'barbell' ||
+    value === 'smith' ||
+    value === 'dumbbell' ||
+    value === 'dumbbell_single' ||
+    value === 'bodyweight' ||
+    value === 'machine'
+  );
+}
+
+export function getExerciseCategoryLabel(category: ExerciseCategory): string {
+  switch (category) {
+    case 'bodyweight':
+    case 'pullup':
+      return 'Kehonpaino (Kuminauha / Kehonpaino / +kg)';
+    case 'dumbbell':
+      return 'Käsipaino (x2) (kg / kp)';
+    case 'dumbbell_single':
+      return 'Käsipaino (x1) (kg)';
+    case 'barbell':
+      return 'Levytanko (kg)';
+    case 'smith':
+      return 'Smith (tanko = 0 kg)';
+    case 'machine':
+      return 'Laite / Talja (kg)';
+  }
+}
+
 export function getExerciseGroupLabel(group: ExerciseGroup): string {
   switch (group) {
     case 'upper':

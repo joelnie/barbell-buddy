@@ -4,7 +4,7 @@ import type {
   WorkoutSession,
   WorkoutSet,
 } from '../types/models';
-import { localizeExerciseName } from './finnish';
+import { isBodyweightModeCategory, localizeExerciseName } from './finnish';
 
 export interface NormalizedSetFields {
   pullupMode: PullupMode | null;
@@ -21,14 +21,14 @@ export function normalizeAndValidateSet(
     throw new Error('Toistojen määrän on oltava välillä 1–20.');
   }
 
-  if (exercise.category === 'pullup') {
+  if (isBodyweightModeCategory(exercise.category)) {
     const mode: PullupMode = raw.pullupMode ?? 'bodyweight';
     if (mode !== 'assisted' && mode !== 'bodyweight' && mode !== 'weighted') {
-      throw new Error('Virheellinen leuanvetotapa.');
+      throw new Error('Virheellinen kehonpainoliikkeen tapa.');
     }
     if (mode === 'assisted' || mode === 'bodyweight') {
       if (raw.weightKg !== undefined && raw.weightKg !== null && Number(raw.weightKg) < 0) {
-        throw new Error('Leuanvedossa ei käytetä negatiivisia painoja. Valitse sen sijaan Kuminauha.');
+        throw new Error('Kehonpainoliikkeessä ei käytetä negatiivisia painoja. Valitse sen sijaan Kuminauha.');
       }
       return { pullupMode: mode, weightKg: null, reps };
     }
@@ -41,10 +41,6 @@ export function normalizeAndValidateSet(
       weightKg: Math.round(weight * 100) / 100,
       reps,
     };
-  }
-
-  if (exercise.category === 'bodyweight') {
-    return { pullupMode: null, weightKg: null, reps };
   }
 
   const weight = Number(raw.weightKg ?? 0);
@@ -64,7 +60,7 @@ export function formatWeightNumber(kg: number): string {
 }
 
 export function formatSetLoad(set: WorkoutSet, exercise?: Exercise): string {
-  if (exercise?.category === 'pullup' || set.pullupMode) {
+  if ((exercise && isBodyweightModeCategory(exercise.category)) || set.pullupMode) {
     const mode = set.pullupMode ?? 'bodyweight';
     if (mode === 'assisted') return 'Kuminauha';
     if (mode === 'bodyweight') return 'Kehonpaino';
@@ -72,7 +68,7 @@ export function formatSetLoad(set: WorkoutSet, exercise?: Exercise): string {
     return `+${formatWeightNumber(kg)} kg`;
   }
 
-  if (exercise?.category === 'bodyweight' || set.weightKg === null) {
+  if (set.weightKg === null) {
     return 'Kehonpaino';
   }
 
@@ -306,17 +302,15 @@ export function computeProgressionByLifter(params: {
   const seriesByLifter: Record<string, ProgressionPoint[]> = {};
   const prsByLifter: Record<string, LifterPersonalRecord | null> = {};
 
+  const isBwMode = isBodyweightModeCategory(exercise.category);
   let yAxisUnit = 'kg';
-  if (exercise.category === 'pullup') {
+  if (isBwMode) {
     yAxisUnit = pullupMode === 'weighted' ? '+kg' : 'toistoa';
-  } else if (exercise.category === 'bodyweight') {
-    yAxisUnit = 'toistoa';
   }
 
   const isE1rmMode =
     weightedMetric === 'e1rm' &&
-    exercise.category !== 'bodyweight' &&
-    (exercise.category !== 'pullup' || pullupMode === 'weighted');
+    (!isBwMode || pullupMode === 'weighted');
 
   const cutoffDate = getCutoffDateForRange(timeRange, now);
 
@@ -324,7 +318,7 @@ export function computeProgressionByLifter(params: {
     const matchingSets = sets.filter((s) => {
       if (s.lifterId !== lifterId || s.exerciseId !== exercise.id) return false;
       if (!sessionMap.has(s.sessionId)) return false;
-      if (exercise.category === 'pullup') {
+      if (isBwMode) {
         return (s.pullupMode ?? 'bodyweight') === pullupMode;
       }
       return true;
@@ -340,7 +334,7 @@ export function computeProgressionByLifter(params: {
       let value = 0;
       let detailLabel = '';
 
-      if (exercise.category === 'pullup') {
+      if (isBwMode) {
         if (pullupMode === 'assisted' || pullupMode === 'bodyweight') {
           value = s.reps;
           detailLabel = `${s.reps} ${s.reps === 1 ? 'toisto' : 'toistoa'}`;
@@ -349,9 +343,6 @@ export function computeProgressionByLifter(params: {
           value = weightedMetric === 'e1rm' ? estimateOneRepMax(w, s.reps) : w;
           detailLabel = `+${formatWeightNumber(w)} kg × ${s.reps}`;
         }
-      } else if (exercise.category === 'bodyweight') {
-        value = s.reps;
-        detailLabel = `${s.reps} ${s.reps === 1 ? 'toisto' : 'toistoa'}`;
       } else {
         const w = s.weightKg ?? 0;
         value = weightedMetric === 'e1rm' ? estimateOneRepMax(w, s.reps) : w;
@@ -704,20 +695,19 @@ export function computeLifterInsights(params: {
     if (ex.deletedAt) continue;
 
     let chosenPullupMode: PullupMode | undefined;
-    if (ex.category === 'pullup') {
+    const isBwMode = isBodyweightModeCategory(ex.category);
+    if (isBwMode) {
       const counts: Record<PullupMode, number> = { assisted: 0, bodyweight: 0, weighted: 0 };
       for (const s of exSets) {
         counts[s.pullupMode ?? 'bodyweight'] += 1;
       }
-      // Pick most-used pullup mode (tie-break: weighted > bodyweight > assisted)
+      // Pick most-used bodyweight mode (tie-break: weighted > bodyweight > assisted)
       chosenPullupMode = (['weighted', 'bodyweight', 'assisted'] as const).reduce((best, mode) =>
         counts[mode] > counts[best] ? mode : best,
       );
     }
 
-    const useE1rm =
-      ex.category !== 'bodyweight' &&
-      (ex.category !== 'pullup' || chosenPullupMode === 'weighted');
+    const useE1rm = !isBwMode || chosenPullupMode === 'weighted';
 
     const prog = computeProgressionByLifter({
       sessions: visibleSessions,

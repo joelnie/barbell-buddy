@@ -16,6 +16,7 @@ import { computeSessionExpiryIso, formatLocalDate, isSessionActiveAt } from './d
 import {
   compareExercisesAlphabetically,
   inferExerciseBodyGroup,
+  isValidExerciseCategory,
   isValidExerciseGroup,
   localizeExercise,
   localizeExerciseName,
@@ -688,6 +689,7 @@ export class LocalRealtimeStore implements DataStore {
     newName: string,
     actingLifterId: string,
     newBodyGroup?: ExerciseGroup,
+    newCategory?: ExerciseCategory,
   ): Promise<Exercise> {
     const data = this.readFromStorage();
     const actor = data.lifters.find((l) => !l.deletedAt && l.id === actingLifterId);
@@ -702,6 +704,10 @@ export class LocalRealtimeStore implements DataStore {
 
     if (newBodyGroup !== undefined && !isValidExerciseGroup(newBodyGroup)) {
       throw new Error('Virheellinen liikeryhmä.');
+    }
+
+    if (newCategory !== undefined && !isValidExerciseCategory(newCategory)) {
+      throw new Error('Virheellinen painotyyppi.');
     }
 
     const existing = data.exercises.find((e) => !e.deletedAt && e.id === targetExerciseId);
@@ -726,6 +732,7 @@ export class LocalRealtimeStore implements DataStore {
       ...existing,
       name: trimmed,
       bodyGroup: newBodyGroup ?? existing.bodyGroup,
+      category: newCategory ?? existing.category,
     };
 
     this.persistAndBroadcast({

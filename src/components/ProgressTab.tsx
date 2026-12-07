@@ -5,6 +5,7 @@ import {
   EXERCISE_GROUP_OPTIONS,
   getExerciseGroupLabel,
   isBenchPressExercise,
+  isBodyweightModeCategory,
   sortExercisesAlphabetically,
 } from '../lib/finnish';
 import {
@@ -141,12 +142,10 @@ export function ProgressTab() {
     setHasInitializedGroup(true);
     setSelectedBodyGroup(exercise.bodyGroup);
     setSelectedExerciseId(exercise.id);
-    if (exercise.category === 'pullup' && mode) {
+    if (isBodyweightModeCategory(exercise.category) && mode) {
       setPullupMode(mode);
     }
-    const useE1rm =
-      exercise.category !== 'bodyweight' &&
-      (exercise.category !== 'pullup' || mode === 'weighted');
+    const useE1rm = !isBodyweightModeCategory(exercise.category) || mode === 'weighted';
     if (useE1rm) {
       setWeightedMetric('e1rm');
     }
@@ -229,8 +228,7 @@ export function ProgressTab() {
 
   const showWeightedMetricToggle = Boolean(
     selectedExercise &&
-      selectedExercise.category !== 'bodyweight' &&
-      (selectedExercise.category !== 'pullup' || pullupMode === 'weighted'),
+      (!isBodyweightModeCategory(selectedExercise.category) || pullupMode === 'weighted'),
   );
 
   // Build X-axis tick labels (start, optional midpoint when span >= 4 days, end)
@@ -354,7 +352,7 @@ export function ProgressTab() {
               />
             </div>
 
-            {selectedExercise?.category === 'pullup' && (
+            {selectedExercise && isBodyweightModeCategory(selectedExercise.category) && (
               <div className="grid grid-cols-3 gap-2" role="group" aria-label="Leuanvedon seurantatapa">
                 {(
                   [
