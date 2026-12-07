@@ -45,6 +45,7 @@ export function SettingsTab() {
   const [newExerciseName, setNewExerciseName] = useState('');
   const [newExerciseCategory, setNewExerciseCategory] = useState<ExerciseCategory>('barbell');
   const [newExerciseBodyGroup, setNewExerciseBodyGroup] = useState<ExerciseGroup | ''>('');
+  const [newExercisePerSide, setNewExercisePerSide] = useState(false);
   const [exerciseError, setExerciseError] = useState<string | null>(null);
   const [exerciseMessage, setExerciseMessage] = useState<string | null>(null);
   const [confirmDeleteExerciseId, setConfirmDeleteExerciseId] = useState<string | null>(null);
@@ -122,9 +123,11 @@ export function SettingsTab() {
         name: newExerciseName,
         category: newExerciseCategory,
         bodyGroup: newExerciseBodyGroup,
+        isPerSide: newExercisePerSide ? true : undefined,
       });
       setNewExerciseName('');
       setNewExerciseBodyGroup('');
+      setNewExercisePerSide(false);
     } catch (err) {
       setExerciseError(err instanceof Error ? err.message : 'Liikkeen lisääminen epäonnistui.');
     }
@@ -563,6 +566,23 @@ export function SettingsTab() {
                 );
               })}
             </div>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+              Toistot per puoli
+            </span>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={newExercisePerSide}
+              aria-label="Hallittavan uuden liikkeen per puoli"
+              onClick={() => setNewExercisePerSide((v) => !v)}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                newExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
+              }`}
+            >
+              {newExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
+            </button>
           </div>
           <button
             type="submit"

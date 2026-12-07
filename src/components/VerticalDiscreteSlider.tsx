@@ -208,7 +208,7 @@ export function VerticalDiscreteSlider({
       <div className="mb-2 flex w-full items-center justify-center">
         <label
           htmlFor={id}
-          className="text-[11px] font-extrabold uppercase tracking-wider"
+          className="text-center text-[11px] font-extrabold uppercase tracking-wider"
           style={{ color: 'var(--text-muted)' }}
         >
           {label}

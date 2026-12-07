@@ -74,6 +74,7 @@ export function SessionTab() {
   const [newExerciseName, setNewExerciseName] = useState('');
   const [newExerciseCategory, setNewExerciseCategory] = useState<ExerciseCategory>('barbell');
   const [newExerciseBodyGroup, setNewExerciseBodyGroup] = useState<ExerciseGroup | ''>('');
+  const [newExercisePerSide, setNewExercisePerSide] = useState(false);
 
   // Late-joiner "+ Lifter" picker
   const [showAddParticipant, setShowAddParticipant] = useState(false);
@@ -496,6 +497,7 @@ export function SessionTab() {
         name: newExerciseName,
         category: newExerciseCategory,
         bodyGroup: newExerciseBodyGroup,
+        isPerSide: newExercisePerSide ? true : undefined,
       });
       if (activeSessionForMainUser) {
         setSessionDraft((prev) => ({
@@ -508,6 +510,7 @@ export function SessionTab() {
       }
       setNewExerciseName('');
       setNewExerciseBodyGroup('');
+      setNewExercisePerSide(false);
       setShowQuickAddExercise(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Liikkeen lisääminen epäonnistui.');
@@ -943,6 +946,7 @@ export function SessionTab() {
                 onClick={() => {
                   setShowQuickAddExercise((v) => !v);
                   setNewExerciseBodyGroup('');
+                  setNewExercisePerSide(false);
                 }}
                 className="text-xs font-bold"
                 style={{ color: 'var(--accent-text)' }}
@@ -1039,6 +1043,23 @@ export function SessionTab() {
                   })}
                 </div>
               </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+                  Toistot per puoli
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={newExercisePerSide}
+                  aria-label="Uuden liikkeen per puoli"
+                  onClick={() => setNewExercisePerSide((v) => !v)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    newExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
+                  }`}
+                >
+                  {newExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
+                </button>
+              </div>
               <button
                 type="button"
                 disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
@@ -1088,7 +1109,7 @@ export function SessionTab() {
               id="set-reps-slider"
               label={
                 selectedExercise && isPerSideExercise(selectedExercise)
-                  ? 'Toistot (per puoli)'
+                  ? 'Toistot / puoli'
                   : 'Toistot'
               }
               stops={repsStops}
