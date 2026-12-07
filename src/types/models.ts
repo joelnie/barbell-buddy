@@ -38,6 +38,7 @@ export interface Exercise {
   name: string;
   category: ExerciseCategory;
   bodyGroup: ExerciseGroup;
+  isPerSide?: boolean;
   isBuiltin: boolean;
   sortOrder: number;
   createdAt: string;
@@ -131,6 +132,7 @@ export interface DataStore {
     actingLifterId: string,
     newBodyGroup?: ExerciseGroup,
     newCategory?: ExerciseCategory,
+    newIsPerSide?: boolean,
   ): Promise<Exercise>;
   deleteExercise(targetExerciseId: string, actingLifterId: string): Promise<void>;
   verifyAdminPin(pin: string): Promise<boolean>;

@@ -307,6 +307,32 @@ export function isDeadliftExercise(exercise: ExerciseIdentity): boolean {
   );
 }
 
+export function inferExercisePerSide(name: string, bodyGroup: ExerciseGroup): boolean {
+  const norm = name.trim().toLowerCase();
+  if (norm.includes('bulgarialainen kyykky')) {
+    return true;
+  }
+  if (bodyGroup === 'lower' && norm.includes('1-j')) {
+    return true;
+  }
+  if (
+    bodyGroup === 'upper' &&
+    (norm.includes('olkapää ulkokierto') || norm === 'vipunosto (talja)')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+export function isPerSideExercise(
+  exercise: Pick<Exercise, 'name' | 'bodyGroup' | 'isPerSide'>,
+): boolean {
+  if (typeof exercise.isPerSide === 'boolean') {
+    return exercise.isPerSide;
+  }
+  return inferExercisePerSide(exercise.name, exercise.bodyGroup);
+}
+
 export function isInclineDumbbellBenchExercise(exercise: ExerciseIdentity): boolean {
   const norm = exercise.name.trim().toLowerCase();
   return (

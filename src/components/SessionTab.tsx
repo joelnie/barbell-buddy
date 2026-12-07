@@ -23,6 +23,7 @@ import {
   formatHeroPhrase,
   isBodyweightModeCategory,
   isInclineDumbbellBenchExercise,
+  isPerSideExercise,
   pickRandomHeroPhraseTemplate,
   sortExercisesAlphabetically,
 } from '../lib/finnish';
@@ -1085,7 +1086,11 @@ export function SessionTab() {
           <div className="grid grid-cols-2 gap-3" role="group" aria-label="Toistojen ja painon säätimet">
             <VerticalDiscreteSlider
               id="set-reps-slider"
-              label="Toistot"
+              label={
+                selectedExercise && isPerSideExercise(selectedExercise)
+                  ? 'Toistot (per puoli)'
+                  : 'Toistot'
+              }
               stops={repsStops}
               selectedIndex={repsIndex}
               onSelectIndex={handleSelectRepsIndex}

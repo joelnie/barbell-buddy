@@ -30,6 +30,7 @@ create table if not exists public.exercises (
   name text not null,
   category text not null check (category in ('pullup', 'barbell', 'smith', 'dumbbell', 'dumbbell_single', 'bodyweight', 'machine')),
   body_group text not null default 'upper' check (body_group in ('upper', 'lower', 'core')),
+  is_per_side boolean not null default false,
   is_builtin boolean not null default false,
   sort_order int not null default 100,
   created_at timestamptz not null default now(),
@@ -382,13 +383,15 @@ $$;
 
 drop function if exists public.admin_rename_exercise(uuid, text, uuid);
 drop function if exists public.admin_rename_exercise(uuid, text, uuid, text);
+drop function if exists public.admin_rename_exercise(uuid, text, uuid, text, text);
 
 create or replace function public.admin_rename_exercise(
   target_exercise_id uuid,
   new_name text,
   acting_lifter_id uuid,
   new_body_group text default null,
-  new_category text default null
+  new_category text default null,
+  new_is_per_side boolean default null
 )
 returns void
 language plpgsql
@@ -445,7 +448,8 @@ begin
   update public.exercises
   set name = trimmed_name,
       body_group = coalesce(v_group, body_group),
-      category = coalesce(v_category, category)
+      category = coalesce(v_category, category),
+      is_per_side = coalesce(new_is_per_side, is_per_side)
   where id = target_exercise_id and deleted_at is null;
 
   if not found then
@@ -586,7 +590,7 @@ grant execute on function public.verify_admin_pin(text) to authenticated;
 grant execute on function public.admin_delete_lifter(uuid, uuid) to authenticated;
 grant execute on function public.admin_delete_exercise(uuid, uuid) to authenticated;
 grant execute on function public.admin_restore_session(uuid, uuid) to authenticated;
-grant execute on function public.admin_rename_exercise(uuid, text, uuid, text, text) to authenticated;
+grant execute on function public.admin_rename_exercise(uuid, text, uuid, text, text, boolean) to authenticated;
 grant execute on function public.add_or_restore_lifter(text, text) to authenticated;
 grant execute on function public.add_or_restore_exercise(text, text, text) to authenticated;
 
