@@ -2646,11 +2646,11 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     // Normal exercise (Penkkipunnerrus) shows plain "Toistot"
     expect(screen.getByRole('slider', { name: 'Toistot' })).toBeInTheDocument();
 
-    // Olkapää ulkokierto -> "Toistot (per puoli)"
+    // Olkapää ulkokierto -> "Toistot / puoli"
     await selectExerciseOption(user, 'Liike', 'Olkapää ulkokierto');
-    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
 
-    // Vipunosto (talja) -> "Toistot (per puoli)"
+    // Vipunosto (talja) -> "Toistot / puoli"
     await user.click(screen.getByLabelText('Liike'));
     await user.click(
       within(screen.getByRole('listbox', { name: 'Liike' })).getByRole('option', {
@@ -2662,9 +2662,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: 'Talja',
       }),
     );
-    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
 
-    // Alakroppa -> Kyykky (1-j) -> "Toistot (per puoli)"
+    // Alakroppa -> Kyykky (1-j) -> "Toistot / puoli"
     await user.click(
       within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
         name: 'Alakroppa',
@@ -2681,7 +2681,21 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         name: '1-j',
       }),
     );
-    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
+
+    // Anyone can toggle "Per puoli" when creating a new exercise in Treeni
+    await user.click(screen.getByRole('button', { name: '+ Uusi liike' }));
+    await user.type(screen.getByLabelText('Uuden liikkeen nimi'), 'Askelkyykky');
+    await user.click(
+      within(screen.getByRole('group', { name: 'Uuden liikkeen ryhmä' })).getByRole('button', {
+        name: 'Alakroppa',
+      }),
+    );
+    const quickPerSideSwitch = screen.getByRole('switch', { name: 'Uuden liikkeen per puoli' });
+    await user.click(quickPerSideSwitch);
+    expect(quickPerSideSwitch).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('button', { name: 'Tallenna liike' }));
+    expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
 
     // Admin (Joel) toggles "Per puoli" ON for Kulmasoutu in Asetukset
     await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
@@ -2695,7 +2709,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(store.getSnapshot().exercises.find((e) => e.id === customRow.id)?.isPerSide).toBe(true);
     expect(screen.getByText(/Yläkroppa · Käsipaino \(x1\) \(kg\) · Per puoli/i)).toBeInTheDocument();
 
-    // Back in Treeni, Kulmasoutu now shows "Toistot (per puoli)"
+    // Back in Treeni, Kulmasoutu now shows "Toistot / puoli"
     await user.click(screen.getByRole('tab', { name: /Treeni/i }));
     await user.click(
       within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', {
@@ -2703,7 +2717,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       }),
     );
     await selectExerciseOption(user, 'Liike', 'Kulmasoutu');
-    expect(screen.getByRole('slider', { name: 'Toistot (per puoli)' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
 
     store.dispose();
   });

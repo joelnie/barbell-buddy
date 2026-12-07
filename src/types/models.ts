@@ -125,6 +125,7 @@ export interface DataStore {
     name: string;
     category: ExerciseCategory;
     bodyGroup?: ExerciseGroup;
+    isPerSide?: boolean;
   }): Promise<Exercise>;
   renameExercise(
     targetExerciseId: string,

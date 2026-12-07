@@ -615,6 +615,7 @@ export class LocalRealtimeStore implements DataStore {
     name: string;
     category: ExerciseCategory;
     bodyGroup?: ExerciseGroup;
+    isPerSide?: boolean;
   }): Promise<Exercise> {
     const trimmed = input.name.trim();
     if (!trimmed) {
@@ -655,6 +656,8 @@ export class LocalRealtimeStore implements DataStore {
         ...targetToRestore,
         name: localizedTrimmed,
         bodyGroup,
+        isPerSide:
+          input.isPerSide !== undefined ? input.isPerSide : targetToRestore.isPerSide,
         deletedAt: null,
       };
       this.persistAndBroadcast({
@@ -670,6 +673,7 @@ export class LocalRealtimeStore implements DataStore {
       name: localizedTrimmed,
       category: input.category,
       bodyGroup,
+      isPerSide: input.isPerSide,
       isBuiltin: false,
       sortOrder: maxSort + 1,
       createdAt: new Date().toISOString(),

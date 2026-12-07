@@ -644,6 +644,7 @@ export class SupabaseRealtimeStore implements DataStore {
     name: string;
     category: ExerciseCategory;
     bodyGroup?: ExerciseGroup;
+    isPerSide?: boolean;
   }): Promise<Exercise> {
     const trimmed = input.name.trim();
     if (!trimmed) throw new Error('Anna liikkeen nimi.');
@@ -651,6 +652,7 @@ export class SupabaseRealtimeStore implements DataStore {
     const bodyGroup = isValidExerciseGroup(input.bodyGroup)
       ? input.bodyGroup
       : inferExerciseBodyGroup(localizedName, input.category);
+    const explicitPerSide = typeof input.isPerSide === 'boolean' ? input.isPerSide : undefined;
 
     const mapRow = (r: ExerciseRow): Exercise => ({
       id: r.id,
@@ -668,6 +670,7 @@ export class SupabaseRealtimeStore implements DataStore {
       new_name: localizedName,
       new_category: input.category,
       new_body_group: bodyGroup,
+      new_is_per_side: explicitPerSide ?? null,
     });
 
     if (!rpcRes.error && rpcRes.data) {
@@ -675,18 +678,54 @@ export class SupabaseRealtimeStore implements DataStore {
       return mapRow(rpcRes.data as ExerciseRow);
     }
 
-    // Fallback to legacy 2-arg RPC signature if migration hasn't been applied yet
     if (rpcRes.error?.code === 'PGRST202') {
-      const legacyRpcRes = await this.client.rpc('add_or_restore_exercise', {
+      // If isPerSide is explicitly true and 4-arg RPC isn't installed yet, try direct insert with is_per_side first
+      if (explicitPerSide === true) {
+        const maxSort = this.snapshot.exercises.reduce((m, e) => Math.max(m, e.sortOrder), 0);
+        const directRes = await this.client
+          .from('exercises')
+          .insert({
+            name: localizedName,
+            category: input.category,
+            body_group: bodyGroup,
+            is_per_side: true,
+            is_builtin: false,
+            sort_order: maxSort + 1,
+          })
+          .select('*')
+          .single();
+        if (!directRes.error && directRes.data) {
+          await this.refresh();
+          return mapRow(directRes.data as ExerciseRow);
+        }
+      }
+
+      const fallback3 = await this.client.rpc('add_or_restore_exercise', {
         new_name: localizedName,
         new_category: input.category,
+        new_body_group: bodyGroup,
       });
-      if (!legacyRpcRes.error && legacyRpcRes.data) {
+
+      if (!fallback3.error && fallback3.data) {
         await this.refresh();
-        return mapRow(legacyRpcRes.data as ExerciseRow);
+        return mapRow(fallback3.data as ExerciseRow);
       }
-      if (legacyRpcRes.error && legacyRpcRes.error.code !== 'PGRST202') {
-        throw new Error(legacyRpcRes.error.message || 'Liikkeen lisääminen epäonnistui.');
+
+      // Fallback to legacy 2-arg RPC signature if migration hasn't been applied yet
+      if (fallback3.error?.code === 'PGRST202') {
+        const legacyRpcRes = await this.client.rpc('add_or_restore_exercise', {
+          new_name: localizedName,
+          new_category: input.category,
+        });
+        if (!legacyRpcRes.error && legacyRpcRes.data) {
+          await this.refresh();
+          return mapRow(legacyRpcRes.data as ExerciseRow);
+        }
+        if (legacyRpcRes.error && legacyRpcRes.error.code !== 'PGRST202') {
+          throw new Error(legacyRpcRes.error.message || 'Liikkeen lisääminen epäonnistui.');
+        }
+      } else if (fallback3.error) {
+        throw new Error(fallback3.error.message || 'Liikkeen lisääminen epäonnistui.');
       }
     } else if (rpcRes.error) {
       throw new Error(rpcRes.error.message || 'Liikkeen lisääminen epäonnistui.');
@@ -700,6 +739,7 @@ export class SupabaseRealtimeStore implements DataStore {
         name: localizedName,
         category: input.category,
         body_group: bodyGroup,
+        ...(explicitPerSide !== undefined ? { is_per_side: explicitPerSide } : {}),
         is_builtin: false,
         sort_order: maxSort + 1,
       })
