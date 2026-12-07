@@ -332,10 +332,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
 
     const inclineDb = STARTER_EXERCISES.find((e) => e.id === 'ex-incline-db-bench')!;
     expect(getRawWeightOptionsForExercise(inclineDb)).toEqual([
-      8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
     ]);
 
-    // Custom dumbbell (x2) exercise uses exact 8..40 dumbbell stop array
+    // Custom dumbbell (x2) exercise uses 1..10 by 1, then 12..40 by 2
     expect(
       getRawWeightOptionsForExercise({
         id: 'ex-custom-curl',
@@ -346,7 +346,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
         sortOrder: 99,
         createdAt: '2026-11-24T00:00:00.000Z',
       }),
-    ).toEqual([8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40]);
+    ).toEqual([
+      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
+    ]);
 
     // Single dumbbell ("Käsipaino (x1)") uses 1..10 by 1, then 12..40 by 2
     expect(
