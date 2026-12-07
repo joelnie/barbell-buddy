@@ -43,6 +43,7 @@ import type {
   PullupMode,
   WorkoutSet,
 } from '../types/models';
+import { GroupedExerciseSelector } from './GroupedExerciseSelector';
 import { LiveWorkoutsSection } from './LiveWorkoutsSection';
 import { VerticalDiscreteSlider } from './VerticalDiscreteSlider';
 
@@ -970,24 +971,13 @@ export function SessionTab() {
               })}
             </div>
 
-            <select
+            <GroupedExerciseSelector
               id="session-exercise-select"
-              aria-label="Liike"
-              value={selectedExercise?.id ?? ''}
-              disabled={exercisesInSelectedGroup.length === 0}
-              onChange={(e) => handleSelectExercise(e.target.value)}
-              className="bb-input w-full px-3.5 py-2.5 text-sm font-bold disabled:opacity-60"
-            >
-              {exercisesInSelectedGroup.length === 0 ? (
-                <option value="">Ei liikkeitä tässä ryhmässä</option>
-              ) : (
-                exercisesInSelectedGroup.map((ex) => (
-                  <option key={ex.id} value={ex.id}>
-                    {ex.name}
-                  </option>
-                ))
-              )}
-            </select>
+              ariaLabel="Liike"
+              exercises={exercisesInSelectedGroup}
+              selectedExerciseId={selectedExercise?.id ?? ''}
+              onSelect={handleSelectExercise}
+            />
           </div>
 
           {/* Quick Inline Add Exercise */}
