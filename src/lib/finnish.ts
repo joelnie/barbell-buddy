@@ -279,6 +279,24 @@ export function isSquatExercise(exercise: ExerciseIdentity): boolean {
   );
 }
 
+export function findDefaultExerciseForGroup<T extends ExerciseIdentity>(
+  exercises: readonly T[],
+  group: ExerciseGroup,
+): T | undefined {
+  if (exercises.length === 0) return undefined;
+  if (group === 'upper') {
+    return findDefaultSessionExercise(exercises);
+  }
+  if (group === 'lower') {
+    return (
+      exercises.find((e) => e.name.trim().toLowerCase() === 'kyykky (2-j)') ??
+      exercises.find((e) => isSquatExercise(e)) ??
+      exercises[0]
+    );
+  }
+  return exercises[0];
+}
+
 export function isDeadliftExercise(exercise: ExerciseIdentity): boolean {
   const norm = exercise.name.trim().toLowerCase();
   return (
