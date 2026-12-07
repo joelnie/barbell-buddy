@@ -42,7 +42,7 @@ export const SQUAT_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(2
 export const DEADLIFT_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(25, 180, 2.5);
 
 export const DUMBBELL_RAW_WEIGHT_OPTIONS: readonly number[] = [
-  8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
+  1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
 ];
 
 export const SINGLE_DUMBBELL_RAW_WEIGHT_OPTIONS: readonly number[] = [
