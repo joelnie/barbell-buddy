@@ -13,9 +13,9 @@ export interface VerticalDiscreteSliderProps {
   trackTestId?: string;
 }
 
-const ROW_HEIGHT_PX = 40;
+const ROW_HEIGHT_PX = 44;
 const VISIBLE_SLOTS = 5;
-const WHEEL_HEIGHT_PX = ROW_HEIGHT_PX * VISIBLE_SLOTS; // 200px (offsets +2, +1, 0, -1, -2)
+const WHEEL_HEIGHT_PX = ROW_HEIGHT_PX * VISIBLE_SLOTS;
 
 function computeSlotOpacity(absOffset: number): number {
   if (absOffset >= 2.5) return 0;
@@ -90,10 +90,7 @@ export function VerticalDiscreteSlider({
         const steps = Math.trunc(wheelDeltaAccum.current / stepThreshold);
         wheelDeltaAccum.current -= steps * stepThreshold;
         // Scrolling wheel up (deltaY < 0) increases value toward +; scrolling down decreases toward -
-        const nextIdx = Math.max(
-          0,
-          Math.min(maxIndexRef.current, clampedIndexRef.current - steps),
-        );
+        const nextIdx = Math.max(0, Math.min(maxIndexRef.current, clampedIndexRef.current - steps));
         if (nextIdx !== clampedIndexRef.current) {
           onSelectRef.current(nextIdx);
         }
@@ -184,7 +181,10 @@ export function VerticalDiscreteSlider({
         if (Math.abs(velocityItemsPerSec) > 3.5) {
           targetIndex = Math.max(
             0,
-            Math.min(maxIndex, Math.round((dragVirtualIndex ?? clampedIndex) + velocityItemsPerSec * 0.2)),
+            Math.min(
+              maxIndex,
+              Math.round((dragVirtualIndex ?? clampedIndex) + velocityItemsPerSec * 0.2),
+            ),
           );
         }
       }
@@ -203,17 +203,10 @@ export function VerticalDiscreteSlider({
   }
 
   return (
-    <div className="bb-subcard flex flex-col items-center p-3 focus-within:ring-2 focus-within:ring-[var(--accent)]">
-      {/* Clean Header Label (info range badges dropped) */}
-      <div className="mb-2 flex w-full items-center justify-center">
-        <label
-          htmlFor={id}
-          className="text-center text-[11px] font-extrabold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          {label}
-        </label>
-      </div>
+    <div className="bb-wheel relative flex min-w-0 flex-col">
+      <label htmlFor={id} className="mb-2 flex-1 text-center text-sm font-bold text-secondary">
+        {label}
+      </label>
 
       {/* Accessible Native Range Slider Input */}
       <input
@@ -234,18 +227,17 @@ export function VerticalDiscreteSlider({
           const idx = Math.max(0, Math.min(maxIndex, Number(e.target.value)));
           onSelectIndex(idx);
         }}
-        className="sr-only"
+        className="peer sr-only"
       />
 
-      {/* Top Single-Notch (+) Button */}
       <button
         type="button"
         aria-label={stepUpLabel}
         disabled={clampedIndex >= maxIndex}
         onClick={() => onSelectIndex(Math.min(maxIndex, clampedIndex + 1))}
-        className="bb-pill-idle flex h-9 w-full items-center justify-center rounded-xl font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+        className="bb-pill-idle grid w-full place-items-center rounded-xl transition active:scale-95 disabled:opacity-40"
       >
-        <Plus className="h-4 w-4" />
+        <Plus className="size-5" aria-hidden="true" />
       </button>
 
       {/* 5-Slot Scrollable Drum / Wheel (Selected always in middle & highlighted; ±1 shadier; ±2 barely visible; ±3+ hidden) */}
@@ -259,19 +251,14 @@ export function VerticalDiscreteSlider({
           activePointerId.current = null;
           setDragVirtualIndex(null);
         }}
-        style={{ height: `${WHEEL_HEIGHT_PX}px`, touchAction: 'none' }}
-        className="bb-slider-track relative my-2 w-full cursor-ns-resize touch-none overflow-hidden select-none"
+        style={{ height: WHEEL_HEIGHT_PX }}
+        className="bb-slider-track relative w-full cursor-ns-resize touch-none overflow-hidden rounded-xl peer-focus-visible:ring-2 peer-focus-visible:ring-highlight"
       >
         {/* Fixed Middle Selection Highlight Frame */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute right-1 left-1 top-1/2 -translate-y-1/2 rounded-xl"
-          style={{
-            height: `${ROW_HEIGHT_PX + 2}px`,
-            backgroundColor: 'var(--accent-soft)',
-            border: '2px solid var(--accent)',
-            boxShadow: 'var(--accent-glow)',
-          }}
+          className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-xl bg-tint"
+          style={{ height: ROW_HEIGHT_PX }}
         />
 
         {/* Wheel Value Slots */}
@@ -288,8 +275,7 @@ export function VerticalDiscreteSlider({
           const yOffsetPx = -offset * ROW_HEIGHT_PX;
           const discreteOffset = idx - clampedIndex;
           const isCenterSelected = Math.round(virtualIndex) === idx;
-          const isTextStop =
-            stop.rawValue === 'Assisted' || stop.rawValue === 'Bodyweight';
+          const isTextStop = stop.rawValue === 'Assisted' || stop.rawValue === 'Bodyweight';
 
           return (
             <div
@@ -303,16 +289,16 @@ export function VerticalDiscreteSlider({
                 opacity,
                 color: isCenterSelected ? 'var(--accent-text)' : 'var(--text-primary)',
               }}
-              className={`pointer-events-none absolute right-2 left-2 flex items-center justify-center text-center tabular-nums ${
+              className={`pointer-events-none absolute inset-x-0 flex items-center justify-center text-center tabular-nums ${
                 isDragging ? '' : 'transition-[transform,opacity,color] duration-150 ease-out'
               } ${
                 isCenterSelected
                   ? isTextStop
-                    ? 'text-sm font-extrabold'
-                    : 'text-lg font-extrabold'
+                    ? 'text-base font-bold'
+                    : 'text-display font-bold'
                   : isTextStop
-                    ? 'text-xs font-bold'
-                    : 'text-sm font-bold'
+                    ? 'text-sm'
+                    : 'text-base'
               }`}
             >
               <span className="truncate">{stop.primaryLabel}</span>
@@ -321,15 +307,14 @@ export function VerticalDiscreteSlider({
         })}
       </div>
 
-      {/* Bottom Single-Notch (−) Button */}
       <button
         type="button"
         aria-label={stepDownLabel}
         disabled={clampedIndex <= 0}
         onClick={() => onSelectIndex(Math.max(0, clampedIndex - 1))}
-        className="bb-pill-idle flex h-9 w-full items-center justify-center rounded-xl font-bold transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+        className="bb-pill-idle grid w-full place-items-center rounded-xl transition active:scale-95 disabled:opacity-40"
       >
-        <Minus className="h-4 w-4" />
+        <Minus className="size-5" aria-hidden="true" />
       </button>
     </div>
   );

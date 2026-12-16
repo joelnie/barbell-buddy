@@ -165,6 +165,40 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     store.dispose();
   });
 
+  it('marks only the current lifter’s distinct, non-deleted training days this week', async () => {
+    const store = new LocalRealtimeStore({ storageKey: 'test-home-week' });
+    await store.initialize();
+    const today = formatLocalDate();
+    const lastWeek = new Date();
+    lastWeek.setDate(lastWeek.getDate() - 7);
+    const completeWorkout = async (lifterId: string, sessionDate: string) => {
+      const session = await store.createSession({
+        createdBy: lifterId,
+        participantIds: [lifterId],
+        sessionDate,
+      });
+      await store.endSession(session.id);
+      return session.id;
+    };
+    await completeWorkout('lifter-julie', formatLocalDate(lastWeek));
+    await completeWorkout('lifter-leevi', today);
+    const first = await completeWorkout('lifter-julie', today);
+    const second = await completeWorkout('lifter-julie', today);
+    localStorage.setItem('week-user', 'lifter-julie');
+    render(<App store={store} mainUserStorageKey="week-user" />);
+
+    const week = await screen.findByRole('list', { name: 'Viikon treenipäivät' });
+    expect(within(week).getAllByRole('listitem')).toHaveLength(7);
+    expect(screen.getByText('treenipäivä')).toHaveTextContent('1 treenipäivä');
+    expect(within(week).getByLabelText(`${today}, treenipäivä`)).toHaveAttribute('aria-current', 'date');
+    await act(() => store.deleteSession(first));
+    expect(within(week).getByLabelText(`${today}, treenipäivä`)).toBeInTheDocument();
+    await act(() => store.deleteSession(second));
+    expect(screen.getByText('treenipäivää')).toHaveTextContent('0 treenipäivää');
+    expect(within(week).getByLabelText(today)).toHaveAttribute('aria-current', 'date');
+    store.dispose();
+  });
+
   it('scopes live sessions strictly to selected participants and allows parallel same-day sessions', async () => {
     const sharedStorageKey = 'test-parallel-sessions';
     const channelName = 'test-parallel-chan';
@@ -259,7 +293,8 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(screen.getByText(/\(kirjasi Leevi\)/i)).toBeInTheDocument();
 
     // Julie can also log a set for Leevi directly from her UI using the 2-step group + exercise picker and sliders
-    await user.click(screen.getByRole('button', { name: 'Leevi' }));
+    const lifterPicker = screen.getByRole('group', { name: 'Kenelle kirjataan' });
+    await user.click(within(lifterPicker).getByRole('button', { name: 'Leevi' }));
     await user.click(within(screen.getByRole('group', { name: 'Liikeryhmä' })).getByRole('button', { name: 'Alakroppa' }));
     await selectExerciseOption(user, 'Liike', 'Kyykky');
 
@@ -274,7 +309,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       target: { value: '4' }, // index 4 => 5 reps
     });
 
-    await user.click(screen.getByRole('button', { name: /Lisää sarja \(Leevi\)/i }));
+    const submitSet = screen.getByRole('button', { name: /Lisää sarja \(Leevi\)/i });
+    expect(submitSet).toHaveTextContent('5 × 110 kg');
+    await user.click(submitSet);
 
     expect(await screen.findByText(/110 kg × 5 toistoa/i)).toBeInTheDocument();
     expect(storeA.getSnapshot().sets).toHaveLength(2);
@@ -487,7 +524,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(await screen.findByText(/Kehonpaino × 7 toistoa/i)).toBeInTheDocument();
 
     // 3. Weighted Pull-ups via vertical touch-drag scrolling on the wheel!
-    // Currently at index 1 (Kehonpaino). Dragging downward by +200px (5 * 40px rows) scrolls to index 6 (+12.5 kg).
+    // From Kehonpaino, a 200px downward drag advances five stops to +12.5 kg.
     expect(weightTrack).toHaveClass('touch-none', 'bb-slider-track');
     fireEvent.pointerDown(weightTrack, { pointerId: 1, clientY: 100 });
     fireEvent.pointerMove(weightTrack, { pointerId: 1, clientY: 300 });
@@ -746,6 +783,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     ).not.toBeInTheDocument();
     expect(document.documentElement.getAttribute('data-theme')).toBe('pink');
     expect(meta.getAttribute('content')).toBe('#fff1f5');
+    expect(screen.queryByRole('group', { name: /Sovelluksen korostusväri/i })).toBeNull();
+    await user.click(within(themeGroup).getByRole('button', { name: 'Tumma' }));
+    expect(screen.getByRole('button', { name: 'Neonvihreä' })).toHaveAttribute('aria-pressed', 'true');
 
     store.dispose();
   });
@@ -1941,9 +1981,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
     const settingsList = await screen.findByTestId('settings-exercises-list');
     const getSettingsExerciseNames = () =>
-      Array.from(settingsList.querySelectorAll('.truncate.text-sm.font-bold')).map(
-        (el) => el.textContent,
-      );
+      within(settingsList).getAllByRole('heading', { level: 4 }).map((el) => el.textContent);
     expect(getSettingsExerciseNames()).toEqual(expectedOrder);
 
     // Rename "Ylätalja" -> "B-talja" as admin Joel and confirm it re-sorts right after "Alatalja"

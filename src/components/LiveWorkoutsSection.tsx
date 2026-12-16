@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, Dumbbell, Eye } from 'lucide-react';
 import { formatTimeShort } from '../lib/dates';
-import { formatSetLoad } from '../lib/metrics';
 import type { Exercise, Lifter, WorkoutSession, WorkoutSet } from '../types/models';
+import { WorkoutSetRow } from './WorkoutSetRow';
 
 export interface LiveWorkoutsSectionProps {
   sessions: WorkoutSession[];
@@ -43,42 +43,20 @@ export function LiveWorkoutsSection({
       >
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="text-sm font-extrabold uppercase tracking-wider"
-              style={{ color: 'var(--text-primary)' }}
-            >
-              Käynnissä nyt
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                border: '1px solid var(--accent-border)',
-                color: 'var(--accent-text)',
-              }}
-            >
-              <span
-                className="h-2 w-2 animate-pulse rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
+            <span className="text-base font-bold">Käynnissä nyt</span>
+            <span className="inline-flex items-center gap-1 text-xs font-bold text-highlight">
+              <span className="size-2 animate-pulse rounded-full bg-[var(--accent)]" />
               LIVE
             </span>
-            <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
-                color: 'var(--text-muted)',
-              }}
-            >
-              <Eye className="h-3 w-3" />
+          </div>
+          <p className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span className="inline-flex items-center gap-1">
+              <Eye className="size-4" />
               Vain luku
             </span>
-          </div>
-          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            {sessions.length === 1
-              ? '1 muu treeni meneillään — seuraa sarjoja reaaliajassa'
-              : `${sessions.length} muuta treeniä meneillään — seuraa sarjoja reaaliajassa`}
+            <span>
+              · {sessions.length} {sessions.length === 1 ? 'treeni' : 'treeniä'}
+            </span>
           </p>
         </div>
 
@@ -92,10 +70,7 @@ export function LiveWorkoutsSection({
       </button>
 
       {isExpanded && (
-        <div
-          className="mt-3.5 space-y-3 border-t pt-3.5"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
+        <div className="mt-4 space-y-4">
           {sessions.map((session) => {
             const participants = session.participantIds
               .map((id) => lifterMap.get(id))
@@ -117,22 +92,18 @@ export function LiveWorkoutsSection({
               <article
                 key={session.id}
                 data-testid={`live-session-card-${session.id}`}
-                className="bb-subcard space-y-3 p-3.5"
+                className="space-y-3 border-t border-subtle pt-4"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
                       {participants.map((p) => (
                         <span
                           key={p.id}
-                          className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            border: '1px solid var(--border-subtle)',
-                          }}
+                          className="inline-flex items-center gap-1 text-sm font-bold"
                         >
                           <span
-                            className="h-2.5 w-2.5 rounded-full"
+                            className="size-2 shrink-0 rounded-full"
                             style={{ backgroundColor: p.avatarColor }}
                           />
                           {p.name}
@@ -141,7 +112,7 @@ export function LiveWorkoutsSection({
                     </div>
 
                     <div
-                      className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]"
+                      className="mt-2 flex flex-wrap items-center gap-2 text-xs"
                       style={{ color: 'var(--text-muted)' }}
                     >
                       <Clock className="h-3 w-3 shrink-0" />
@@ -155,13 +126,7 @@ export function LiveWorkoutsSection({
                     </div>
                   </div>
 
-                  <span
-                    className="shrink-0 rounded-full px-2.5 py-1 text-[11px] font-extrabold"
-                    style={{
-                      backgroundColor: 'var(--accent-soft)',
-                      color: 'var(--accent-text)',
-                    }}
-                  >
+                  <span className="shrink-0 rounded-full bg-elevated px-3 py-1 text-xs font-bold tabular-nums">
                     {sessionSets.length} {sessionSets.length === 1 ? 'sarja' : 'sarjaa'}
                   </span>
                 </div>
@@ -178,33 +143,23 @@ export function LiveWorkoutsSection({
                     <span>Ei vielä kirjattuja sarjoja — uudet sarjat päivittyvät tähän heti.</span>
                   </div>
                 ) : (
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     {exerciseGroups.map((group) => {
                       const ex = exerciseMap.get(group.exerciseId);
                       const perLifterCounter = new Map<string, number>();
 
                       return (
-                        <div
-                          key={group.exerciseId}
-                          className="rounded-xl p-2.5"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            border: '1px solid var(--border-subtle)',
-                          }}
-                        >
-                          <div className="mb-2 flex items-center justify-between gap-2">
-                            <h4 className="text-xs font-extrabold uppercase tracking-wider">
+                        <div key={group.exerciseId}>
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <h4 className="text-sm font-bold text-highlight">
                               {ex?.name ?? 'Liike'}
                             </h4>
-                            <span
-                              className="text-[11px] font-semibold"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
+                            <span className="shrink-0 text-xs text-muted">
                               {group.sets.length} {group.sets.length === 1 ? 'sarja' : 'sarjaa'}
                             </span>
                           </div>
 
-                          <div className="space-y-1.5">
+                          <div className="divide-y divide-subtle">
                             {group.sets.map((s) => {
                               const setNum = (perLifterCounter.get(s.lifterId) ?? 0) + 1;
                               perLifterCounter.set(s.lifterId, setNum);
@@ -215,43 +170,14 @@ export function LiveWorkoutsSection({
                                   : undefined;
 
                               return (
-                                <div
+                                <WorkoutSetRow
                                   key={s.id}
-                                  className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5"
-                                  style={{ backgroundColor: 'var(--bg-elevated)' }}
-                                >
-                                  <div className="flex min-w-0 items-center gap-2">
-                                    <span
-                                      aria-hidden="true"
-                                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-extrabold text-white"
-                                      style={{ backgroundColor: lifter?.avatarColor ?? '#64748b' }}
-                                    >
-                                      {lifter?.name.slice(0, 1).toUpperCase() ?? '?'}
-                                    </span>
-                                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs">
-                                      <span className="font-bold">
-                                        {lifter?.name ?? 'Tuntematon'}
-                                      </span>
-                                      <span style={{ color: 'var(--text-muted)' }}>#{setNum}</span>
-                                      {logger && (
-                                        <span
-                                          className="text-[10px]"
-                                          style={{ color: 'var(--text-muted)' }}
-                                        >
-                                          (kirjasi {logger.name})
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-
-                                  <span
-                                    className="shrink-0 text-xs font-extrabold"
-                                    style={{ color: 'var(--accent-text)' }}
-                                  >
-                                    {formatSetLoad(s, ex)} × {s.reps}{' '}
-                                    {s.reps === 1 ? 'toisto' : 'toistoa'}
-                                  </span>
-                                </div>
+                                  set={s}
+                                  number={setNum}
+                                  lifter={lifter}
+                                  logger={logger}
+                                  exercise={ex}
+                                />
                               );
                             })}
                           </div>

@@ -10,7 +10,6 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -20,7 +19,6 @@ import { SECONDARY_ACCENT_OPTIONS, useTheme } from '../context/ThemeContext';
 import { formatTimeShort } from '../lib/dates';
 import {
   EXERCISE_CATEGORY_OPTIONS,
-  EXERCISE_GROUP_OPTIONS,
   getExerciseCategoryLabel,
   getExerciseGroupLabel,
   isBodyweightModeCategory,
@@ -29,6 +27,8 @@ import {
 } from '../lib/finnish';
 import { AVATAR_COLOR_SWATCHES } from '../lib/seedData';
 import type { ExerciseCategory, ExerciseGroup, ThemeMode } from '../types/models';
+import { ExerciseGroupPicker } from './ExerciseGroupPicker';
+import { LifterAvatar } from './LifterAvatar';
 
 export function SettingsTab() {
   const { store, snapshot, mainUser, deletedSessions, requestSwitchMainUser } = useApp();
@@ -52,8 +52,7 @@ export function SettingsTab() {
   const [renamingExerciseId, setRenamingExerciseId] = useState<string | null>(null);
   const [renameExerciseInput, setRenameExerciseInput] = useState('');
   const [renameExerciseBodyGroup, setRenameExerciseBodyGroup] = useState<ExerciseGroup>('upper');
-  const [renameExerciseCategory, setRenameExerciseCategory] =
-    useState<ExerciseCategory>('barbell');
+  const [renameExerciseCategory, setRenameExerciseCategory] = useState<ExerciseCategory>('barbell');
   const [renameExercisePerSide, setRenameExercisePerSide] = useState<boolean>(false);
   const [isDeletedDropdownOpen, setIsDeletedDropdownOpen] = useState<boolean>(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -157,17 +156,14 @@ export function SettingsTab() {
       setRenameExerciseInput('');
       const groupChanged = previous && previous.bodyGroup !== updated.bodyGroup;
       const categoryChanged = previous && previous.category !== updated.category;
-      const perSideChanged =
-        previous && isPerSideExercise(previous) !== isPerSideExercise(updated);
+      const perSideChanged = previous && isPerSideExercise(previous) !== isPerSideExercise(updated);
       setExerciseMessage(
         groupChanged || categoryChanged || perSideChanged
           ? `Liike päivitetty: ${updated.name} (${getExerciseGroupLabel(updated.bodyGroup)})`
           : `Liikkeen nimi päivitetty: ${updated.name}`,
       );
     } catch (err) {
-      setExerciseError(
-        err instanceof Error ? err.message : 'Liikkeen muokkaus epäonnistui.',
-      );
+      setExerciseError(err instanceof Error ? err.message : 'Liikkeen muokkaus epäonnistui.');
     }
   };
 
@@ -206,19 +202,15 @@ export function SettingsTab() {
 
   return (
     <div className="space-y-4">
+      <h2 className="pt-2 text-display font-bold">Asetukset</h2>
       {/* 1. Switch Main User */}
       <section className="bb-widget p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Users className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-          <div>
-            <h2 className="text-base font-extrabold">Vaihda pääkäyttäjää</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Valitse kenen puhelin tämä on. Joelin tiliin vaihtaminen vaatii PIN-koodin.
-            </p>
-          </div>
-        </div>
+        <h3 className="mb-3 flex items-center gap-2 text-base font-bold">
+          <Users className="size-5 text-highlight" aria-hidden="true" />
+          Vaihda pääkäyttäjää
+        </h3>
 
-        <div className="space-y-2">
+        <div className="space-y-1">
           {snapshot.lifters.map((lifter) => {
             const isCurrent = mainUser?.id === lifter.id;
             return (
@@ -227,35 +219,23 @@ export function SettingsTab() {
                 type="button"
                 aria-pressed={isCurrent}
                 onClick={() => requestSwitchMainUser(lifter)}
-                className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-left transition ${
-                  isCurrent ? 'bb-pill-active' : 'bb-pill-idle'
+                className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left transition-colors ${
+                  isCurrent ? 'bg-tint text-highlight' : 'active:bg-elevated'
                 }`}
               >
-                <div className="flex items-center gap-2.5">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-xs font-extrabold text-white"
-                    style={{ backgroundColor: lifter.avatarColor }}
-                  >
-                    {lifter.name.slice(0, 1).toUpperCase()}
-                  </span>
+                <div className="flex min-w-0 items-center gap-3">
+                  <LifterAvatar lifter={lifter} />
                   <div>
-                    <div className="flex items-center gap-1.5 text-sm font-bold">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-bold">
                       <span>{lifter.name}</span>
                       {lifter.isAdmin && (
-                        <span
-                          className="inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[10px] font-bold"
-                          style={{
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent-text)',
-                          }}
-                        >
+                        <span className="inline-flex items-center gap-1 text-xs text-secondary">
                           <ShieldCheck className="h-3 w-3" />
                           Ylläpitäjä
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <div className="text-xs text-muted">
                       {isCurrent
                         ? 'Aktiivinen tässä puhelimessa'
                         : lifter.isAdmin
@@ -266,7 +246,7 @@ export function SettingsTab() {
                 </div>
 
                 {isCurrent ? (
-                  <Check className="h-4 w-4" />
+                  <Check aria-hidden="true" className="size-5 shrink-0" />
                 ) : lifter.isAdmin ? (
                   <Lock className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
                 ) : null}
@@ -277,25 +257,15 @@ export function SettingsTab() {
       </section>
 
       {/* 2. Color Theme & Secondary App Color */}
-      <section className="bb-widget p-4 space-y-4">
-        <div className="flex items-center gap-2">
-          <Palette className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-          <div>
-            <h2 className="text-base font-extrabold">Väriteemat ja reunukset</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Vaihda vaalean, tumman ja pinkin teeman sekä korostusvärien välillä.
-            </p>
-          </div>
-        </div>
+      <section className="bb-widget space-y-4 p-4">
+        <h3 className="flex items-center gap-2 text-base font-bold">
+          <Palette className="size-5 text-highlight" aria-hidden="true" />
+          Väriteemat ja reunukset
+        </h3>
 
         {/* Base Theme Selector */}
         <div>
-          <span
-            className="mb-2 block text-xs font-bold uppercase tracking-wider"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            Sovelluksen teema
-          </span>
+          <span className="bb-label mb-2 block">Sovelluksen teema</span>
           <div className="grid grid-cols-3 gap-2" role="group" aria-label="Väriteema">
             {themeChoices.map((item) => {
               const active = theme === item.id;
@@ -305,19 +275,19 @@ export function SettingsTab() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setTheme(item.id)}
-                  className={`flex flex-col items-center rounded-xl p-2.5 text-center transition ${
+                  className={`relative flex flex-col items-center gap-2 rounded-xl p-3 text-sm font-bold transition-colors ${
                     active ? 'bb-pill-active' : 'bb-pill-idle'
                   }`}
                 >
                   <span
-                    className="mb-1.5 h-6 w-6 rounded-full border"
+                    className="size-6 rounded-full border"
                     style={{
                       backgroundColor: item.bgPreview,
-                      borderColor:
-                        item.id === 'pink' ? '#ec4899' : 'var(--accent-border)',
+                      borderColor: item.id === 'pink' ? '#ec4899' : 'var(--accent-border)',
                     }}
                   />
-                  <span className="text-xs font-extrabold">{item.label}</span>
+                  {item.label}
+                  {active && <Check aria-hidden="true" className="absolute top-2 right-2 size-4" />}
                 </button>
               );
             })}
@@ -326,24 +296,15 @@ export function SettingsTab() {
 
         {/* Secondary App Color (Light & Dark themes) */}
         <div>
-          <div className="mb-2 flex items-center justify-between">
-            <span
-              className="text-xs font-bold uppercase tracking-wider"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Korostusväri
-            </span>
-            <Sparkles className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} />
-          </div>
+          <span className="bb-label mb-2 block">Korostusväri</span>
 
           {theme === 'pink' ? (
-            <p className="bb-subcard px-3 py-2.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Pinkki teema käyttää pehmeitä ruusunpunaisia reunuksia automaattisesti.
-              Vaihda <strong>Vaalea</strong>- tai <strong>Tumma</strong>-teemaan valitaksesi oman korostusvärin.
+            <p className="bb-subcard p-3 text-sm text-secondary">
+              Pinkki käyttää omaa korostusväriä. Voit valita värin vaaleassa ja tummassa teemassa.
             </p>
           ) : (
             <div
-              className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+              className="grid grid-cols-2 gap-2 min-[440px]:grid-cols-3"
               role="group"
               aria-label="Sovelluksen korostusväri"
             >
@@ -355,15 +316,18 @@ export function SettingsTab() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setAccent(opt.id)}
-                    className={`flex items-center gap-2 rounded-xl px-3 py-2.5 text-left text-xs font-bold transition ${
+                    className={`relative flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition-colors ${
                       active ? 'bb-pill-active' : 'bb-pill-idle'
                     }`}
                   >
                     <span
-                      className="h-4 w-4 shrink-0 rounded-full border border-black/20"
+                      className="size-5 shrink-0 rounded-full border border-black/20"
                       style={{ backgroundColor: opt.swatchHex }}
                     />
-                    <span className="truncate">{opt.label}</span>
+                    {opt.label}
+                    {active && (
+                      <Check aria-hidden="true" className="absolute top-2 right-2 size-4" />
+                    )}
                   </button>
                 );
               })}
@@ -373,73 +337,71 @@ export function SettingsTab() {
       </section>
 
       {/* 3. Manage Users */}
-      <section className="bb-widget p-4 space-y-3.5">
-        <div className="flex items-center gap-2">
-          <UserPlus className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-          <div>
-            <h2 className="text-base font-extrabold">Hallitse käyttäjiä</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Kuka tahansa voi lisätä uuden treenikaverin. Vain Joel voi poistaa käyttäjiä.
-            </p>
-          </div>
+      <section className="bb-widget space-y-4 p-4">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-bold">
+            <UserPlus className="size-5 text-highlight" aria-hidden="true" />
+            Hallitse käyttäjiä
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            Kuka tahansa voi lisätä uuden treenikaverin. Vain Joel voi poistaa käyttäjiä.
+          </p>
         </div>
 
-        <form onSubmit={handleAddUser} className="space-y-2.5">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={newUserName}
-              onChange={(e) => setNewUserName(e.target.value)}
-              placeholder="Uuden käyttäjän nimi (esim. Alex)"
-              aria-label="Uuden käyttäjän nimi"
-              className="bb-input flex-1 px-3 py-2 text-sm"
-            />
-            <button
-              type="submit"
-              disabled={!newUserName.trim()}
-              className="bb-btn-primary px-4 py-2 text-xs"
-            >
-              Lisää käyttäjä
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Tunnusväri:
-            </span>
-            {AVATAR_COLOR_SWATCHES.map((hex) => (
-              <button
-                key={hex}
-                type="button"
-                aria-label={`Valitse tunnusväri ${hex}`}
-                onClick={() => setNewUserColor(hex)}
-                className="h-5 w-5 rounded-full transition"
-                style={{
-                  backgroundColor: hex,
-                  outline: newUserColor === hex ? '2px solid var(--text-primary)' : 'none',
-                  outlineOffset: '2px',
-                }}
-              />
-            ))}
-          </div>
+        <form onSubmit={handleAddUser} className="space-y-3">
+          <input
+            type="text"
+            value={newUserName}
+            onChange={(e) => setNewUserName(e.target.value)}
+            placeholder="Uuden käyttäjän nimi"
+            aria-label="Uuden käyttäjän nimi"
+            className="bb-input w-full px-3 py-2"
+          />
+          <fieldset className="min-w-0">
+            <legend className="bb-label">Tunnusväri</legend>
+            <div className="grid grid-cols-4 min-[432px]:grid-cols-8">
+              {AVATAR_COLOR_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Valitse tunnusväri ${hex}`}
+                  aria-pressed={newUserColor === hex}
+                  onClick={() => setNewUserColor(hex)}
+                  className="grid place-items-center rounded-xl"
+                >
+                  <span
+                    className={`size-6 rounded-full ${newUserColor === hex ? 'outline-2 outline-offset-4' : ''}`}
+                    style={{ backgroundColor: hex }}
+                  />
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <button
+            type="submit"
+            disabled={!newUserName.trim()}
+            className="bb-btn-primary w-full py-3 text-sm"
+          >
+            Lisää käyttäjä
+          </button>
         </form>
 
         {userError && (
           <p
             role="alert"
-            className="rounded-xl px-3 py-2 text-xs font-semibold"
+            className="rounded-xl px-3 py-2 text-xs font-bold"
             style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
           >
             {userError}
           </p>
         )}
         {userMessage && (
-          <p className="text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+          <p className="text-xs font-bold" style={{ color: 'var(--accent-text)' }}>
             {userMessage}
           </p>
         )}
 
-        <div className="space-y-1.5 pt-1">
+        <div className="divide-y divide-subtle">
           {snapshot.lifters.map((lifter) => {
             const canDelete = isJoelAdmin && !lifter.isAdmin;
             const isConfirming = confirmDeleteLifterId === lifter.id;
@@ -447,16 +409,16 @@ export function SettingsTab() {
             return (
               <div
                 key={lifter.id}
-                className="bb-subcard flex items-center justify-between px-3 py-2"
+                className="flex min-h-11 flex-wrap items-center justify-between gap-2 py-1"
               >
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
-                    className="h-3 w-3 rounded-full"
+                    className="size-3 shrink-0 rounded-full"
                     style={{ backgroundColor: lifter.avatarColor }}
                   />
                   <span className="text-sm font-bold">{lifter.name}</span>
                   {lifter.isAdmin && (
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                       (Ylläpitäjä)
                     </span>
                   )}
@@ -465,13 +427,12 @@ export function SettingsTab() {
                 {canDelete && (
                   <div>
                     {isConfirming ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void handleDeleteUser(lifter.id)}
                           aria-label={`Vahvista käyttäjän ${lifter.name} poisto`}
-                          className="rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-                          style={{ backgroundColor: 'var(--danger)' }}
+                          className="bb-btn-danger px-3 text-sm"
                         >
                           Vahvista
                         </button>
@@ -488,10 +449,9 @@ export function SettingsTab() {
                         type="button"
                         onClick={() => setConfirmDeleteLifterId(lifter.id)}
                         aria-label={`Poista käyttäjä ${lifter.name}`}
-                        className="rounded-lg p-1.5 transition hover:opacity-80"
-                        style={{ color: 'var(--danger)' }}
+                        className="bb-icon-button"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="size-4" />
                       </button>
                     )}
                   </div>
@@ -503,19 +463,19 @@ export function SettingsTab() {
       </section>
 
       {/* 4. Manage Exercises */}
-      <section className="bb-widget p-4 space-y-3.5">
-        <div className="flex items-center gap-2">
-          <Dumbbell className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-          <div>
-            <h2 className="text-base font-extrabold">Hallitse liikkeitä</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Kuka tahansa voi lisätä uusia liikkeitä. Vain Joel voi muokata tai poistaa niitä.
-            </p>
-          </div>
+      <section className="bb-widget space-y-4 p-4">
+        <div>
+          <h3 className="flex items-center gap-2 text-base font-bold">
+            <Dumbbell className="size-5 text-highlight" aria-hidden="true" />
+            Hallitse liikkeitä
+          </h3>
+          <p className="mt-1 text-sm text-muted">
+            Kuka tahansa voi lisätä uusia liikkeitä. Vain Joel voi muokata tai poistaa niitä.
+          </p>
         </div>
 
-        <form onSubmit={handleAddExercise} className="space-y-2.5">
-          <div className="flex flex-col gap-2 sm:flex-row">
+        <form onSubmit={handleAddExercise} className="space-y-3">
+          <div className="flex flex-col gap-2">
             <input
               type="text"
               value={newExerciseName}
@@ -539,33 +499,16 @@ export function SettingsTab() {
           </div>
           <div>
             <span
-              className="mb-1.5 block text-xs font-bold"
+              className="mb-2 block text-xs font-bold"
               style={{ color: 'var(--text-secondary)' }}
             >
               Mihin ryhmään liike kuuluu?
             </span>
-            <div
-              className="grid grid-cols-3 gap-1.5"
-              role="group"
-              aria-label="Hallittavan uuden liikkeen ryhmä"
-            >
-              {EXERCISE_GROUP_OPTIONS.map((group) => {
-                const active = newExerciseBodyGroup === group.id;
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setNewExerciseBodyGroup(group.id)}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
-                      active ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
-                  >
-                    {group.label}
-                  </button>
-                );
-              })}
-            </div>
+            <ExerciseGroupPicker
+              ariaLabel="Hallittavan uuden liikkeen ryhmä"
+              value={newExerciseBodyGroup}
+              onSelect={setNewExerciseBodyGroup}
+            />
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
@@ -577,7 +520,7 @@ export function SettingsTab() {
               aria-checked={newExercisePerSide}
               aria-label="Hallittavan uuden liikkeen per puoli"
               onClick={() => setNewExercisePerSide((v) => !v)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
                 newExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
               }`}
             >
@@ -587,7 +530,7 @@ export function SettingsTab() {
           <button
             type="submit"
             disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
-            className="bb-btn-primary w-full py-2.5 text-xs"
+            className="bb-btn-primary w-full py-3 text-sm"
           >
             Lisää liike
           </button>
@@ -596,19 +539,19 @@ export function SettingsTab() {
         {exerciseError && (
           <p
             role="alert"
-            className="rounded-xl px-3 py-2 text-xs font-semibold"
+            className="rounded-xl px-3 py-2 text-xs font-bold"
             style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
           >
             {exerciseError}
           </p>
         )}
         {exerciseMessage && (
-          <p className="text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+          <p className="text-xs font-bold" style={{ color: 'var(--accent-text)' }}>
             {exerciseMessage}
           </p>
         )}
 
-        <div className="space-y-1.5 pt-1" data-testid="settings-exercises-list">
+        <div className="divide-y divide-subtle" data-testid="settings-exercises-list">
           {sortedExercises.map((ex) => {
             const isConfirming = confirmDeleteExerciseId === ex.id;
             const isRenaming = isJoelAdmin && renamingExerciseId === ex.id;
@@ -622,20 +565,20 @@ export function SettingsTab() {
                     e.preventDefault();
                     void handleRenameExercise(ex.id);
                   }}
-                  className="bb-subcard space-y-2 p-2.5"
+                  className="space-y-3 py-4"
                 >
                   <input
                     type="text"
                     value={renameExerciseInput}
                     onChange={(e) => setRenameExerciseInput(e.target.value)}
                     aria-label={`Uusi nimi liikkeelle ${ex.name}`}
-                    className="bb-input w-full px-3 py-1.5 text-sm font-bold"
+                    className="bb-input w-full px-3 py-2 text-sm font-bold"
                     autoFocus
                   />
                   <div>
                     <label
                       htmlFor={`edit-category-${ex.id}`}
-                      className="mb-1 block text-[11px] font-bold"
+                      className="mb-1 block text-xs font-bold"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       Painotyyppi
@@ -647,7 +590,7 @@ export function SettingsTab() {
                         setRenameExerciseCategory(e.target.value as ExerciseCategory)
                       }
                       aria-label={`Painotyyppi liikkeelle ${ex.name}`}
-                      className="bb-input w-full px-3 py-1.5 text-xs font-semibold"
+                      className="bb-input w-full px-3 py-2 text-xs font-bold"
                     >
                       {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
                         <option key={opt.id} value={opt.id}>
@@ -658,39 +601,19 @@ export function SettingsTab() {
                   </div>
                   <div>
                     <span
-                      className="mb-1 block text-[11px] font-bold"
+                      className="mb-1 block text-xs font-bold"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       Liikeryhmä
                     </span>
-                    <div
-                      className="grid grid-cols-3 gap-1.5"
-                      role="group"
-                      aria-label={`Ryhmä liikkeelle ${ex.name}`}
-                    >
-                      {EXERCISE_GROUP_OPTIONS.map((group) => {
-                        const active = renameExerciseBodyGroup === group.id;
-                        return (
-                          <button
-                            key={group.id}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setRenameExerciseBodyGroup(group.id)}
-                            className={`rounded-lg py-1.5 text-xs font-bold transition ${
-                              active ? 'bb-pill-active' : 'bb-pill-idle'
-                            }`}
-                          >
-                            {group.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <ExerciseGroupPicker
+                      ariaLabel={`Ryhmä liikkeelle ${ex.name}`}
+                      value={renameExerciseBodyGroup}
+                      onSelect={setRenameExerciseBodyGroup}
+                    />
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span
-                      className="text-[11px] font-bold"
-                      style={{ color: 'var(--text-secondary)' }}
-                    >
+                  <div className="flex items-center justify-between gap-2 pt-1">
+                    <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
                       Toistot per puoli
                     </span>
                     <button
@@ -706,16 +629,16 @@ export function SettingsTab() {
                       {renameExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
                     </button>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="space-y-2">
+                    <span className="text-xs text-muted">
                       Päivittyy myös kaikkiin aiempiin treeneihin
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="grid grid-cols-2 gap-2">
                       <button
                         type="submit"
                         disabled={!renameExerciseInput.trim()}
                         aria-label={`Tallenna liikkeen ${ex.name} nimi`}
-                        className="bb-btn-primary px-3 py-1.5 text-xs"
+                        className="bb-btn-primary px-3 py-2 text-xs"
                       >
                         Tallenna
                       </button>
@@ -727,7 +650,7 @@ export function SettingsTab() {
                           setExerciseError(null);
                         }}
                         aria-label={`Peruuta liikkeen ${ex.name} nimen muokkaus`}
-                        className="bb-pill-idle rounded-lg px-2.5 py-1.5 text-xs font-semibold"
+                        className="bb-pill-idle rounded-lg px-3 py-2 text-xs font-bold"
                       >
                         Peruuta
                       </button>
@@ -740,11 +663,11 @@ export function SettingsTab() {
             return (
               <div
                 key={ex.id}
-                className="bb-subcard flex items-center justify-between gap-2 px-3 py-2"
+                className={`flex justify-between gap-2 py-3 ${isConfirming ? 'flex-col' : 'items-center'}`}
               >
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-bold">{ex.name}</div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <h4 className="text-sm font-bold">{ex.name}</h4>
+                  <div className="mt-1 text-xs text-muted">
                     {getExerciseGroupLabel(ex.bodyGroup)} · {categoryLabel}
                     {isPerSideExercise(ex) ? ' · Per puoli' : ''}
                   </div>
@@ -753,13 +676,12 @@ export function SettingsTab() {
                 {isJoelAdmin && (
                   <div className="flex shrink-0 items-center gap-1">
                     {isConfirming ? (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void handleDeleteExercise(ex.id)}
                           aria-label={`Vahvista liikkeen ${ex.name} poisto`}
-                          className="rounded-lg px-2.5 py-1 text-xs font-bold text-white"
-                          style={{ backgroundColor: 'var(--danger)' }}
+                          className="bb-btn-danger px-3 text-sm"
                         >
                           Vahvista
                         </button>
@@ -788,8 +710,7 @@ export function SettingsTab() {
                             setRenameExercisePerSide(isPerSideExercise(ex));
                           }}
                           aria-label={`Muokkaa liikkeen ${ex.name} nimeä`}
-                          className="rounded-lg p-1.5 transition hover:opacity-80"
-                          style={{ color: 'var(--accent-text)' }}
+                          className="bb-icon-button"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -800,8 +721,7 @@ export function SettingsTab() {
                             setConfirmDeleteExerciseId(ex.id);
                           }}
                           aria-label={`Poista liike ${ex.name}`}
-                          className="rounded-lg p-1.5 transition hover:opacity-80"
-                          style={{ color: 'var(--danger)' }}
+                          className="bb-icon-button"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -816,24 +736,26 @@ export function SettingsTab() {
       </section>
 
       {/* 5. Sync Status */}
-      <section className="bb-widget flex items-center justify-between p-4">
+      <section className="bb-widget space-y-3 p-4">
         <div>
-          <div className="text-xs font-extrabold uppercase tracking-wider">
-            {snapshot.mode === 'supabase' ? 'Supabase-pilvisynkronointi' : 'Paikallinen reaaliaikatila'}
-          </div>
-          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <h3 className="text-base font-bold">
+            {snapshot.mode === 'supabase'
+              ? 'Supabase-pilvisynkronointi'
+              : 'Paikallinen reaaliaikatila'}
+          </h3>
+          <p className="mt-1 text-sm text-muted">
             {snapshot.mode === 'supabase'
               ? 'Synkronoituu kaikkien treenikaverien puhelimiin Postgres Realtimen kautta.'
               : 'Synkronoituu välittömästi välilehtien välillä; lisää Supabase-asetukset pilvisynkronointia varten.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void store.refresh()}
             aria-label="Synkronoi nyt"
-            className="bb-pill-idle flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold"
+            className="bb-pill-idle flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Päivitä</span>
@@ -868,9 +790,9 @@ export function SettingsTab() {
             <div className="flex min-w-0 items-center gap-2">
               <RotateCcw className="h-4 w-4 shrink-0" style={{ color: 'var(--accent-text)' }} />
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-base font-extrabold">Poistetut treenit</span>
+                <span className="text-base font-bold">Poistetut treenit</span>
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold"
                   style={{
                     backgroundColor: 'var(--accent-soft)',
                     color: 'var(--accent-text)',
@@ -884,7 +806,7 @@ export function SettingsTab() {
 
             <div className="flex shrink-0 items-center gap-2">
               <span
-                className="rounded-full px-2.5 py-0.5 text-xs font-bold"
+                className="rounded-full px-3 py-1 text-xs font-bold"
                 style={{
                   backgroundColor: 'var(--accent-soft)',
                   color: 'var(--accent-text)',
@@ -908,7 +830,7 @@ export function SettingsTab() {
 
           {isDeletedDropdownOpen && (
             <div
-              className="mt-3.5 space-y-3 border-t pt-3.5"
+              className="mt-4 space-y-3 border-t pt-4"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -918,27 +840,27 @@ export function SettingsTab() {
               {restoreError && (
                 <p
                   role="alert"
-                  className="rounded-xl px-3 py-2 text-xs font-semibold"
+                  className="rounded-xl px-3 py-2 text-xs font-bold"
                   style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
                 >
                   {restoreError}
                 </p>
               )}
               {restoreMessage && (
-                <p className="text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+                <p className="text-xs font-bold" style={{ color: 'var(--accent-text)' }}>
                   {restoreMessage}
                 </p>
               )}
 
               {deletedSessions.length === 0 ? (
                 <div
-                  className="bb-subcard px-3.5 py-3 text-xs"
+                  className="bb-subcard px-4 py-3 text-xs"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   Ei poistettuja treenejä.
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {deletedSessions.map((session) => {
                     const sessionSets = snapshot.sets.filter((s) => s.sessionId === session.id);
                     const participants = session.participantIds
@@ -960,12 +882,12 @@ export function SettingsTab() {
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-sm font-extrabold">{session.sessionDate}</span>
-                            <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="text-sm font-bold">{session.sessionDate}</span>
+                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                               {formatTimeShort(session.startedAt)}
                             </span>
                             <span
-                              className="rounded-full px-2 py-0.5 text-[10px] font-bold"
+                              className="rounded-full px-2 py-1 text-xs font-bold"
                               style={{
                                 backgroundColor: 'var(--bg-surface)',
                                 color: 'var(--text-secondary)',
@@ -975,11 +897,11 @@ export function SettingsTab() {
                             </span>
                           </div>
 
-                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
                             {participants.map((p) => (
                               <span
                                 key={p.id}
-                                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                                className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-bold"
                                 style={{
                                   backgroundColor: 'var(--bg-surface)',
                                   border: '1px solid var(--border-subtle)',
@@ -996,7 +918,7 @@ export function SettingsTab() {
 
                           {uniqueExercises.length > 0 && (
                             <p
-                              className="mt-1 truncate text-[11px]"
+                              className="mt-1 truncate text-xs"
                               style={{ color: 'var(--text-muted)' }}
                             >
                               {uniqueExercises.join(' · ')}
@@ -1022,7 +944,7 @@ export function SettingsTab() {
                             }
                           }}
                           aria-label={`Palauta treeni ${session.sessionDate}`}
-                          className="bb-btn-primary flex shrink-0 items-center gap-1.5 px-3 py-2 text-xs"
+                          className="bb-btn-primary flex shrink-0 items-center gap-2 px-3 py-2 text-xs"
                         >
                           <RotateCcw className="h-3.5 w-3.5" />
                           <span>Palauta</span>

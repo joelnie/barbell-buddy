@@ -1,5 +1,7 @@
 import type { Exercise, ExerciseCategory, ExerciseGroup } from '../types/models';
 
+export const WEEKDAY_HEADERS = ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'] as const;
+
 export const EXERCISE_GROUP_OPTIONS: readonly { id: ExerciseGroup; label: string }[] = [
   { id: 'upper', label: 'Yläkroppa' },
   { id: 'lower', label: 'Alakroppa' },
