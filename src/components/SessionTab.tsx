@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatLocalDate, isSessionActiveAt } from '../lib/dates';
+import { groupWorkoutSets } from '../lib/exerciseGrouping';
 import {
   EXERCISE_CATEGORY_OPTIONS,
   findDefaultSessionExercise,
@@ -536,24 +537,32 @@ export function SessionTab() {
     [snapshot.lifters],
   );
 
-  const previousWorkoutSets = useMemo(() => {
-    if (!activeSessionForMainUser || !selectedExercise || !effectiveLifterId) return null;
-    return getPreviousWorkoutSetsForLifterExercise({
-      sessions: snapshot.sessions,
-      sets: snapshot.sets,
-      lifterId: effectiveLifterId,
-      exerciseId: selectedExercise.id,
-      excludeSessionId: activeSessionForMainUser.id,
-      exercises: snapshot.exercises,
-    });
+  const previousByLifter = useMemo(() => {
+    if (!activeSessionForMainUser || !selectedExercise) return null;
+    return new Map(
+      activeSessionForMainUser.participantIds.map(
+        (lifterId) =>
+          [
+            lifterId,
+            getPreviousWorkoutSetsForLifterExercise({
+              sessions: snapshot.sessions,
+              sets: snapshot.sets,
+              lifterId,
+              exerciseId: selectedExercise.id,
+              excludeSessionId: activeSessionForMainUser.id,
+              exercises: snapshot.exercises,
+            }),
+          ] as const,
+      ),
+    );
   }, [
     activeSessionForMainUser,
     selectedExercise,
-    effectiveLifterId,
     snapshot.sessions,
     snapshot.sets,
     snapshot.exercises,
   ]);
+  const previousWorkoutSets = previousByLifter?.get(effectiveLifterId);
 
   const exerciseMap = useMemo(
     () => new Map(snapshot.exercises.map((e) => [e.id, e])),
@@ -682,19 +691,11 @@ export function SessionTab() {
     (l) => !activeSessionForMainUser.participantIds.includes(l.id) && !busyLifterIds.has(l.id),
   );
 
-  // Group sets by exercise in chronological order of first appearance
-  const exerciseGroups: { exerciseId: string; sets: WorkoutSet[] }[] = [];
-  for (const s of sessionSets) {
-    let group = exerciseGroups.find((g) => g.exerciseId === s.exerciseId);
-    if (!group) {
-      group = { exerciseId: s.exerciseId, sets: [] };
-      exerciseGroups.push(group);
-    }
-    group.sets.push(s);
-  }
+  const exerciseGroups = groupWorkoutSets(sessionSets, activeSessionForMainUser.participantIds);
+  const hasPartners = sessionParticipants.length > 1;
 
   return (
-    <div className="bb-session flex flex-col gap-4">
+    <div className={`bb-session flex flex-col gap-4 ${hasPartners ? 'bb-partners' : ''}`}>
       {addedToastText && (
         <div
           role="status"
@@ -707,29 +708,29 @@ export function SessionTab() {
         </div>
       )}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="tabular-nums">
-            <h2 className="text-base font-bold tracking-tight">
-              Treeni {activeSessionForMainUser.sessionDate}
-            </h2>
-            <p className="text-xs text-muted">
-              {sessionSets.length} {sessionSets.length === 1 ? 'sarja' : 'sarjaa'} · Tallentuu klo
-              23.59
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleEndSession}
-            className="flex shrink-0 items-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
-          >
-            <CheckCircle2 className="hidden size-4 min-[360px]:block" aria-hidden="true" />
-            <span>Lopeta treeni</span>
-          </button>
+      <div className="flex items-center justify-between gap-2">
+        <div className="tabular-nums">
+          <h2 className="text-base font-bold tracking-tight">
+            Treeni {activeSessionForMainUser.sessionDate}
+          </h2>
+          <p className="text-xs text-muted">
+            {sessionSets.length} {sessionSets.length === 1 ? 'sarja' : 'sarjaa'} · Tallentuu klo
+            23.59
+          </p>
         </div>
+        <button
+          type="button"
+          onClick={handleEndSession}
+          className="flex shrink-0 items-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
+        >
+          <CheckCircle2 className="hidden size-4 min-[360px]:block" aria-hidden="true" />
+          <span>Lopeta treeni</span>
+        </button>
+      </div>
 
+      <section className="bb-lifter-switcher flex flex-col gap-3">
         <div
-          className="flex flex-wrap items-center gap-2"
+          className="bb-lifter-row flex items-center gap-2"
           role="group"
           aria-label="Kenelle kirjataan"
         >
@@ -747,9 +748,11 @@ export function SessionTab() {
               >
                 {sessionParticipants.length <= 2 && <LifterAvatar lifter={lifter} size="size-6" />}
                 <span className="truncate">{lifter.name}</span>
-                {selected && (
-                  <Check className="size-4 shrink-0" strokeWidth={3} aria-hidden="true" />
-                )}
+                <Check
+                  className={`size-4 shrink-0 ${selected ? '' : 'invisible'}`}
+                  strokeWidth={3}
+                  aria-hidden="true"
+                />
               </button>
             );
           })}
@@ -760,7 +763,7 @@ export function SessionTab() {
               aria-expanded={showAddParticipant}
               aria-label="Lisää treenaaja"
               title="Lisää treenaaja"
-              className="flex items-center justify-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
+              className="flex shrink-0 items-center justify-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
             >
               {showAddParticipant ? <X className="size-4" /> : <UserPlus className="size-4" />}
               {sessionParticipants.length === 1 && <span>Lisää treenaaja</span>}
@@ -769,7 +772,7 @@ export function SessionTab() {
         </div>
 
         {showAddParticipant && availableLateJoiners.length > 0 && (
-          <div className="bb-widget flex flex-wrap items-center gap-2 p-3">
+          <div className="bb-widget bb-late-join flex flex-wrap items-center gap-2 p-3">
             <span className="w-full text-sm font-bold">Lisää treenaaja</span>
             {availableLateJoiners.map((lifter) => (
               <button
@@ -885,16 +888,18 @@ export function SessionTab() {
         )}
 
         <form onSubmit={handleAddSet} className="bb-logger flex flex-col">
-          {previousWorkoutSets && selectedExercise && (
+          {previousWorkoutSets && selectedExercise ? (
             <div
               data-testid="previous-exercise-sets"
               className="bb-previous-sets mb-3 space-y-1 border-l-2 border-subtle pl-3"
             >
               <div className="flex items-center justify-between gap-2 text-xs text-muted">
-                <span>Edellinen treeni · {lifterMap.get(effectiveLifterId)?.name ?? ''}</span>
+                <span className="truncate">
+                  Edellinen treeni · {lifterMap.get(effectiveLifterId)?.name ?? ''}
+                </span>
                 <span className="shrink-0 tabular-nums">{previousWorkoutSets.sessionDate}</span>
               </div>
-              <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <div className="bb-previous-values flex flex-wrap gap-x-4 gap-y-1">
                 {previousWorkoutSets.sets.map((prevSet) => (
                   <span key={prevSet.id} className="text-sm font-bold text-secondary tabular-nums">
                     {prevSet.reps} × {formatSetLoad(prevSet, selectedExercise)}
@@ -902,7 +907,13 @@ export function SessionTab() {
                 ))}
               </div>
             </div>
-          )}
+          ) : hasPartners &&
+            previousByLifter &&
+            Array.from(previousByLifter.values()).some(Boolean) ? (
+            <p className="bb-previous-sets mb-3 flex h-10 items-center border-l-2 border-subtle pl-3 text-xs text-muted">
+              Ei aiempia sarjoja tälle liikkeelle
+            </p>
+          ) : null}
 
           <div
             className="bb-widget grid grid-cols-2 gap-3 p-3"
@@ -911,6 +922,7 @@ export function SessionTab() {
           >
             <VerticalDiscreteSlider
               id="set-reps-slider"
+              contextKey={currentDraftKey}
               label={
                 selectedExercise && isPerSideExercise(selectedExercise)
                   ? 'Toistot / puoli'
@@ -926,6 +938,7 @@ export function SessionTab() {
 
             <VerticalDiscreteSlider
               id="set-weight-slider"
+              contextKey={currentDraftKey}
               label={
                 selectedExercise?.category === 'smith'
                   ? 'Paino (Tanko = 0 kg)'

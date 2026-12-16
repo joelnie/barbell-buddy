@@ -1667,7 +1667,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     store.dispose();
   });
 
-  it('renders Oma näkymä (heatmap, weekly body-group bars, exercise sparklines) and jumps to Porukka chart on sparkline click', async () => {
+  it('keeps the selected day and expanded sets in Oma näkymä when inspecting an exercise trend', async () => {
     const user = userEvent.setup();
     const store = new LocalRealtimeStore({ storageKey: 'test-lifter-insights-view' });
     await store.initialize();
@@ -1729,7 +1729,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('button', { name: /Oma näkymä/i }));
     const calendar = await screen.findByTestId('consistency-heatmap');
     expect(calendar).toBeInTheDocument();
-    expect(within(calendar).getByRole('heading', { name: 'Treeniaktiivisuus' })).toBeInTheDocument();
+    expect(
+      within(calendar).getByRole('heading', { name: 'Treeniaktiivisuus' }),
+    ).toBeInTheDocument();
     expect(within(calendar).getByText('Ma')).toBeInTheDocument();
     expect(within(calendar).getByText('Su')).toBeInTheDocument();
     // Day cells show only day numbers (no month suffix like "1.12.")
@@ -1757,20 +1759,160 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(within(dayDetail).getByText(/2 sarjaa/i)).toBeInTheDocument();
     expect(within(dayDetail).getByText(/Kyykky/i)).toBeInTheDocument();
 
-    // Tap Kyykky sparkline -> jumps to Porukka view with Alakroppa / Kyykky and Arvioitu 1RM selected
+    const squat = within(dayDetail).getByRole('button', { name: /Kyykky/ });
+    expect(squat).toHaveAttribute('aria-expanded', 'false');
+    await user.click(squat);
+    expect(within(dayDetail).getByText('80 kg × 5 toistoa')).toBeVisible();
+    expect(within(dayDetail).queryByText('50 kg × 8 toistoa')).toBeNull();
+    await user.click(within(dayDetail).getByRole('button', { name: /Penkkipunnerrus/ }));
+    expect(within(dayDetail).getByText('50 kg × 8 toistoa')).toBeVisible();
+
     const sparklinesSection = screen.getByTestId('exercise-sparklines');
     await user.click(within(sparklinesSection).getByRole('button', { name: /Kyykky/i }));
+    const chart = await screen.findByRole('dialog', { name: /Julie.*Kyykky/ });
+    expect(within(chart).getByRole('img', { name: /Kyykky/ })).toBeVisible();
+    await user.click(within(chart).getByRole('button', { name: /Julie.*93\.3 kg/ }));
+    expect(within(chart).getByTestId('chart-point-tooltip')).toHaveTextContent('80 kg × 5');
+    await user.click(within(chart).getByRole('button', { name: /Sulje/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(todayCell).toHaveAttribute('aria-pressed', 'true');
+    expect(squat).toHaveAttribute('aria-expanded', 'true');
+    expect(within(dayDetail).getByText('80 kg × 5 toistoa')).toBeVisible();
+    expect(within(dayDetail).getByText('50 kg × 8 toistoa')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Oma näkymä' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
 
+    // The crew view keeps its original exercise and metric.
+    await user.click(screen.getByRole('button', { name: 'Porukka' }));
     expect(await screen.findByLabelText('Kehityksen liike')).toHaveAttribute(
       'data-selected-exercise-id',
-      'ex-squat',
+      'ex-bench-press',
     );
     expect(
       within(screen.getByRole('group', { name: 'Kehitysmittari' })).getByRole('button', {
-        name: /Arvioitu 1RM/i,
+        name: /Maksimipaino/i,
       }),
     ).toHaveAttribute('aria-pressed', 'true');
 
+    store.dispose();
+  });
+
+  it('shows only the chosen lifter’s running record and actual daily best across multiple sessions', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-personal-trend' });
+    await store.initialize();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const today = formatLocalDate();
+    const logBench = async (sessionDate: string, load: number) => {
+      const session = await store.createSession({
+        createdBy: 'lifter-julie',
+        participantIds: ['lifter-julie', 'lifter-leevi'],
+        sessionDate,
+      });
+      for (const lifterId of session.participantIds) {
+        await store.addSet({
+          sessionId: session.id,
+          lifterId,
+          exerciseId: 'ex-bench-press',
+          weightKg: lifterId === 'lifter-leevi' ? load : 95,
+          reps: 6,
+          loggedBy: 'lifter-julie',
+        });
+      }
+      await store.endSession(session.id);
+      return session.id;
+    };
+    await logBench(formatLocalDate(yesterday), 60);
+    await logBench(today, 50);
+    const second = await logBench(today, 45);
+    localStorage.setItem('trend-user', 'lifter-julie');
+    render(<App store={store} mainUserStorageKey="trend-user" />);
+    await user.click(await screen.findByRole('tab', { name: 'Kehitys' }));
+    await user.click(screen.getByRole('button', { name: 'Oma näkymä' }));
+    const picker = () => within(screen.getByRole('group', { name: 'Valitse treenaaja' }));
+    await user.click(picker().getByRole('button', { name: 'Leevi' }));
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${today}:`) }));
+    const day = screen.getByTestId('heatmap-day-detail');
+    await user.click(within(day).getByRole('button', { name: /Penkkipunnerrus/ }));
+    expect(within(day).getByText('50 kg × 6 toistoa')).toBeVisible();
+    expect(within(day).getByText('45 kg × 6 toistoa')).toBeVisible();
+    expect(day).not.toHaveTextContent('95 kg');
+
+    await user.click(
+      within(screen.getByTestId('exercise-sparklines')).getByRole('button', {
+        name: /Penkkipunnerrus/,
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: /Leevi.*Penkkipunnerrus/ });
+    expect(within(dialog).queryByRole('button', { name: /Julie/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: `Leevi ${today}: 72 kg` }));
+    const detail = within(dialog).getByTestId('chart-point-tooltip');
+    expect(detail).toHaveTextContent('60 kg');
+    expect(detail).toHaveTextContent('50 kg × 6');
+    expect(detail).toHaveTextContent('72 kg');
+    await user.click(dialog);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(() => store.deleteSession(second));
+    expect(day).not.toHaveTextContent('45 kg');
+    expect(within(day).getByText('50 kg × 6 toistoa')).toBeVisible();
+    await user.click(picker().getByRole('button', { name: 'Julie' }));
+    expect(screen.queryByTestId('heatmap-day-detail')).toBeNull();
+    store.dispose();
+  });
+
+  it('groups alternating sets by participant in active, read-only and history views without reordering stored sets', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-partner-order' });
+    await store.initialize();
+    const session = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-joel', 'lifter-julie'],
+    });
+    for (const [lifterId, weightKg] of [
+      ['lifter-julie', 35],
+      ['lifter-joel', 60],
+      ['lifter-julie', 32.5],
+      ['lifter-joel', 65],
+    ] as const) {
+      await store.addSet({
+        sessionId: session.id,
+        lifterId,
+        weightKg,
+        reps: 5,
+        exerciseId: 'ex-bench-press',
+        loggedBy: 'lifter-julie',
+      });
+    }
+    const expectOrdered = (container: HTMLElement) => {
+      const rows = within(container).getAllByText(/kg × 5 toistoa$/);
+      expect(rows.map((row) => row.textContent)).toEqual([
+        '60 kg × 5 toistoa',
+        '65 kg × 5 toistoa',
+        '35 kg × 5 toistoa',
+        '32.5 kg × 5 toistoa',
+      ]);
+      expect(
+        within(container)
+          .getAllByText(/^#\d+$/)
+          .map((el) => el.textContent),
+      ).toEqual(['#1', '#2', '#1', '#2']);
+    };
+    localStorage.setItem('partner-user', 'lifter-julie');
+    render(<App store={store} mainUserStorageKey="partner-user" />);
+    expectOrdered(await screen.findByTestId('session-exercise-group-ex-bench-press'));
+    await user.click(screen.getByRole('tab', { name: 'Asetukset' }));
+    await user.click(screen.getByRole('button', { name: /Leevi.*Vaihda napauttamalla/ }));
+    await user.click(screen.getByRole('tab', { name: 'Treeni' }));
+    expectOrdered(await screen.findByTestId(`live-session-card-${session.id}`));
+    await act(() => store.endSession(session.id));
+    await user.click(screen.getByRole('tab', { name: 'Historia' }));
+    const article = await screen.findByRole('article');
+    await user.click(within(article).getByRole('button', { name: /Penkkipunnerrus/ }));
+    expectOrdered(article);
+    expect(store.getSnapshot().sets.map((set) => set.weightKg)).toEqual([35, 60, 32.5, 65]);
     store.dispose();
   });
 

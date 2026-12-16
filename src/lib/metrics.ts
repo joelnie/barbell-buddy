@@ -424,7 +424,7 @@ export interface HeatmapDay {
   dayOfMonth: number;
   month: number;
   setsCount: number;
-  exerciseNames: string[];
+  sets: WorkoutSet[];
   isFuture: boolean;
   isToday: boolean;
   focus: WorkoutDayFocus;
@@ -454,7 +454,7 @@ export interface ExerciseSparkline {
   exercise: Exercise;
   pullupMode?: PullupMode;
   unit: string;
-  points: { sessionDate: string; value: number }[];
+  points: ProgressionPoint[];
   latestValue: number;
   deltaValue: number;
   totalSets: number;
@@ -618,12 +618,10 @@ export function computeLifterInsights(params: {
       const hasSession = activeDates.has(dateStr);
 
       const bodyGroupCounts = { upper: 0, lower: 0, core: 0 };
-      const exerciseNameSet = new Set<string>();
       for (const st of daySets) {
         const ex = exerciseMap.get(st.exerciseId);
         if (ex) {
           bodyGroupCounts[ex.bodyGroup] += 1;
-          exerciseNameSet.add(ex.name);
         }
       }
 
@@ -639,7 +637,7 @@ export function computeLifterInsights(params: {
         dayOfMonth: cellDate.getDate(),
         month: cellDate.getMonth() + 1,
         setsCount,
-        exerciseNames: Array.from(exerciseNameSet),
+        sets: daySets,
         isFuture,
         isToday,
         focus,
@@ -743,7 +741,7 @@ export function computeLifterInsights(params: {
       exercise: ex,
       pullupMode: chosenPullupMode,
       unit: prog.yAxisUnit,
-      points: pts.map((p) => ({ sessionDate: p.sessionDate, value: p.value })),
+      points: pts,
       latestValue: latestVal,
       deltaValue,
       totalSets: exSets.length,

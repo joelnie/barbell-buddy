@@ -356,6 +356,56 @@ main, [role="dialog"] {
   }
 }
 
+/* Unlike the submit action, the lifter row stays available through the feed. */
+.bb-partners .bb-lifter-switcher {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 20;
+  margin-block: -0.5rem;
+  padding-block: 0.5rem;
+  background: var(--bg-app);
+}
+
+.bb-lifter-row {
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: none;
+}
+
+.bb-lifter-row button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.bb-lifter-row button:focus-visible {
+  outline-offset: -2px;
+}
+
+.bb-partners .bb-late-join {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  max-height: 40dvh;
+  overflow-y: auto;
+}
+
+/* Keep the feed at the same height when partners have different histories. */
+.bb-partners .bb-previous-values {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: none;
+}
+
+html:has(.bb-partners) {
+  scroll-padding-top: calc(var(--header-height) + 4.5rem);
+}
+
+.bb-partners .bb-toast {
+  top: auto;
+  bottom: calc(var(--nav-height) + 5rem);
+}
+
 /* The logger form bounds sticky positioning, so the action leaves with the wheels. */
 .bb-logger-footer {
   position: sticky;
@@ -471,6 +521,7 @@ html:has(.bb-modal[open]) {
     padding-top: 0.25rem;
   }
 
+  .bb-session,
   .bb-session > section {
     gap: 0.25rem;
   }

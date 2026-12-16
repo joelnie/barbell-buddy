@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, Dumbbell, Eye } from 'lucide-react';
 import { formatTimeShort } from '../lib/dates';
+import { groupWorkoutSets } from '../lib/exerciseGrouping';
 import type { Exercise, Lifter, WorkoutSession, WorkoutSet } from '../types/models';
 import { WorkoutSetRow } from './WorkoutSetRow';
 
@@ -78,15 +79,7 @@ export function LiveWorkoutsSection({
             const sessionSets = sets.filter((s) => s.sessionId === session.id);
             const startTime = formatTimeShort(session.startedAt);
 
-            const exerciseGroups: { exerciseId: string; sets: WorkoutSet[] }[] = [];
-            for (const s of sessionSets) {
-              let group = exerciseGroups.find((g) => g.exerciseId === s.exerciseId);
-              if (!group) {
-                group = { exerciseId: s.exerciseId, sets: [] };
-                exerciseGroups.push(group);
-              }
-              group.sets.push(s);
-            }
+            const exerciseGroups = groupWorkoutSets(sessionSets, session.participantIds);
 
             return (
               <article

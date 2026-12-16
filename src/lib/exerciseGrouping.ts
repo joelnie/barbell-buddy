@@ -1,4 +1,25 @@
-import type { Exercise } from '../types/models';
+import type { Exercise, WorkoutSet } from '../types/models';
+
+/** Keep first-seen exercise order and each lifter's original set order. */
+export function groupWorkoutSets(
+  sets: readonly WorkoutSet[],
+  participantIds: readonly string[] = [],
+) {
+  const byExercise = new Map<string, WorkoutSet[]>();
+  const rank = new Map(participantIds.map((id, index) => [id, index]));
+  for (const set of sets) {
+    // Retain historical sets even if their lifter no longer appears in the roster.
+    if (!rank.has(set.lifterId)) rank.set(set.lifterId, rank.size);
+    const group = byExercise.get(set.exerciseId);
+    if (group) group.push(set);
+    else byExercise.set(set.exerciseId, [set]);
+  }
+
+  return Array.from(byExercise, ([exerciseId, rows]) => ({
+    exerciseId,
+    sets: rows.sort((a, b) => rank.get(a.lifterId)! - rank.get(b.lifterId)!),
+  }));
+}
 
 export interface ParsedExerciseName {
   baseName: string;
