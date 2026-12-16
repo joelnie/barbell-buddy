@@ -19,7 +19,8 @@
 
 :root {
   --nav-height: calc(4rem + env(safe-area-inset-bottom, 0px));
-  --header-height: calc(3.5rem + env(safe-area-inset-top, 0px));
+  --safe-top: env(safe-area-inset-top, 0px);
+  --header-height: calc(3.5rem + var(--safe-top));
 }
 
 :root,
@@ -312,9 +313,20 @@ main, [role="dialog"] {
   text-transform: uppercase;
 }
 
+/* Paint behind the iOS status bar without adding a second layout inset. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--safe-top);
+  background-color: var(--bg-app);
+  pointer-events: none;
+  z-index: 31;
+}
+
 .bb-safe-header {
   min-height: var(--header-height);
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--safe-top);
   background-color: color-mix(in srgb, var(--bg-app) 94%, transparent);
 }
 

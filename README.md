@@ -90,6 +90,8 @@ npm run build       # Production PWA build into dist/
 2. Tap the **Share** button (square with upward arrow) → **Add to Home Screen** → **Add**.
 3. Launch **Barbell Buddy** from your Home Screen.
 
+On iPhones with a notch, the background behind the clock and battery follows **Vaalea**, **Tumma** or **Pinkki**. If an installed copy still shows the old status bar after an update, fully close and reopen it.
+
 ### Android (Chrome)
 1. Open your GitHub Pages URL in **Chrome**.
 2. Tap the **⋮** menu → **Add to Home screen / Install app**.
