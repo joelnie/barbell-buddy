@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
-import { BarChart3, CalendarDays, Flame, TrendingUp } from 'lucide-react';
+import { BarChart3, CalendarDays, Flame, TrendingUp, X } from 'lucide-react';
+import { groupWorkoutSets } from '../lib/exerciseGrouping';
 import { getExerciseGroupLabel, WEEKDAY_HEADERS } from '../lib/finnish';
 import {
   computeLifterInsights,
   formatWeightNumber,
   parseLocalDateMs,
-  type HeatmapDay,
-  type WeeklyBodyGroupSets,
   type WorkoutDayFocus,
 } from '../lib/metrics';
-import type { Exercise, Lifter, PullupMode, WorkoutSession, WorkoutSet } from '../types/models';
+import type { Exercise, Lifter, WorkoutSession, WorkoutSet } from '../types/models';
+import { DayExerciseSets } from './DayExerciseSets';
+import { LifterAvatar } from './LifterAvatar';
+import { ModalOverlay } from './ModalOverlay';
+import { ProgressionChart } from './ProgressionChart';
 
 const BODY_GROUP_COLORS = {
   upper: '#38bdf8',
@@ -34,7 +37,6 @@ interface LifterInsightsViewProps {
   sessions: WorkoutSession[];
   sets: WorkoutSet[];
   exercises: Exercise[];
-  onInspectExercise: (exercise: Exercise, lifterId: string, pullupMode?: PullupMode) => void;
 }
 
 export function LifterInsightsView({
@@ -44,10 +46,10 @@ export function LifterInsightsView({
   sessions,
   sets,
   exercises,
-  onInspectExercise,
 }: LifterInsightsViewProps) {
-  const [selectedDay, setSelectedDay] = useState<HeatmapDay | null>(null);
-  const [selectedWeek, setSelectedWeek] = useState<WeeklyBodyGroupSets | null>(null);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [weekStart, setWeekStart] = useState<string | null>(null);
+  const [trendId, setTrendId] = useState<string | null>(null);
 
   const selectedLifter = useMemo(
     () => lifters.find((l) => l.id === selectedLifterId) ?? lifters[0],
@@ -71,6 +73,12 @@ export function LifterInsightsView({
   }
 
   const accentColor = selectedLifter.avatarColor || 'var(--accent)';
+  const selectedDay = insights.heatmapWeeks
+    .flatMap((week) => week.days)
+    .find((day) => day.date === selectedDate);
+  const selectedWeek = insights.weeklyBodyGroupSets.find((week) => week.weekStart === weekStart);
+  const trend = insights.exerciseSparklines.find((spark) => spark.exercise.id === trendId);
+  const closeTrend = () => setTrendId(null);
 
   // Stacked bar chart geometry
   const barChartW = 340;
@@ -92,6 +100,54 @@ export function LifterInsightsView({
 
   return (
     <div className="space-y-4">
+      {trend && (
+        <ModalOverlay
+          aria-labelledby="personal-trend-title"
+          onDismiss={closeTrend}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeTrend();
+          }}
+        >
+          <div className="bb-widget w-full max-w-lg p-4">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2 text-sm font-bold">
+                <LifterAvatar lifter={selectedLifter} />
+                {selectedLifter.name}
+              </div>
+              <button
+                type="button"
+                className="bb-icon-button"
+                aria-label="Sulje kehityskaavio"
+                onClick={closeTrend}
+              >
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
+            <h3 id="personal-trend-title" className="mt-2 text-base font-bold">
+              <span className="sr-only">{selectedLifter.name} · </span>
+              {trend.exercise.name}
+            </h3>
+            <div className="mb-4 mt-2 flex flex-wrap items-end justify-between gap-2">
+              <span className="text-sm text-muted">
+                {trend.pullupMode === 'bodyweight'
+                  ? 'Kehonpaino · paras toistomäärä'
+                  : trend.pullupMode === 'assisted'
+                    ? 'Kuminauha · paras toistomäärä'
+                    : 'Arvioitu 1RM · ennätyskehitys'}
+              </span>
+              <span className="text-display font-bold text-highlight tabular-nums">
+                {formatWeightNumber(trend.latestValue)} {trend.unit}
+              </span>
+            </div>
+            <ProgressionChart
+              exerciseName={trend.exercise.name}
+              unit={trend.unit}
+              series={[{ lifter: selectedLifter, points: trend.points }]}
+            />
+          </div>
+        </ModalOverlay>
+      )}
+
       {/* Lifter Selector */}
       <section className="space-y-4">
         <div
@@ -106,11 +162,7 @@ export function LifterInsightsView({
                 key={lifter.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => {
-                  onSelectLifter(lifter.id);
-                  setSelectedDay(null);
-                  setSelectedWeek(null);
-                }}
+                onClick={() => onSelectLifter(lifter.id)}
                 className={`inline-flex flex-auto items-center justify-center gap-2 rounded-xl px-2 text-xs font-bold transition-colors ${
                   active ? 'bb-pill-active' : 'bb-pill-idle'
                 }`}
@@ -185,7 +237,7 @@ export function LifterInsightsView({
                     aria-label={`${day.date}: ${
                       focusMeta ? `${focusMeta.label}, ` : ''
                     }${day.setsCount} sarjaa`}
-                    onClick={() => setSelectedDay((prev) => (prev?.date === day.date ? null : day))}
+                    onClick={() => setSelectedDate(isSelected ? null : day.date)}
                     className="grid place-items-center rounded-xl text-sm font-bold disabled:opacity-40"
                   >
                     <span
@@ -223,7 +275,11 @@ export function LifterInsightsView({
         </div>
 
         {selectedDay && (
-          <div className="bb-subcard mx-3 mt-3 px-3 py-2 text-xs" data-testid="heatmap-day-detail">
+          <div
+            key={selectedDay.date}
+            className="bb-subcard mx-3 mt-3 px-3 py-2 text-xs"
+            data-testid="heatmap-day-detail"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
               <div className="flex items-center gap-2">
                 <span>{selectedDay.date}</span>
@@ -243,10 +299,17 @@ export function LifterInsightsView({
                 {selectedDay.setsCount} {selectedDay.setsCount === 1 ? 'sarja' : 'sarjaa'}
               </span>
             </div>
-            {selectedDay.exerciseNames.length > 0 ? (
-              <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                {selectedDay.exerciseNames.join(', ')}
-              </p>
+            {selectedDay.sets.length > 0 ? (
+              <div className="mt-2 divide-y divide-subtle border-t border-subtle">
+                {groupWorkoutSets(selectedDay.sets).map((group) => (
+                  <DayExerciseSets
+                    key={group.exerciseId}
+                    exercise={exercises.find((ex) => ex.id === group.exerciseId)}
+                    sets={group.sets}
+                    sessions={sessions}
+                  />
+                ))}
+              </div>
             ) : (
               <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                 Ei kirjattuja sarjoja tänä päivänä.
@@ -317,7 +380,7 @@ export function LifterInsightsView({
                 const yCore = yLower - hCore;
                 const isSelected = selectedWeek?.weekStart === week.weekStart;
                 const toggleWeek = () => {
-                  setSelectedWeek((prev) => (prev?.weekStart === week.weekStart ? null : week));
+                  setWeekStart(isSelected ? null : week.weekStart);
                 };
 
                 return (
@@ -501,9 +564,11 @@ export function LifterInsightsView({
                 <button
                   key={spark.exercise.id}
                   type="button"
-                  onClick={() =>
-                    onInspectExercise(spark.exercise, selectedLifter.id, spark.pullupMode)
-                  }
+                  aria-haspopup="dialog"
+                  onClick={(event) => {
+                    event.currentTarget.focus({ preventScroll: true });
+                    setTrendId(spark.exercise.id);
+                  }}
                   className="bb-subcard flex flex-col justify-between p-3 text-left transition hover:opacity-95"
                 >
                   <div>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CalendarClock, ChevronDown, ChevronUp, Dumbbell, Trash2 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatTimeShort } from '../lib/dates';
-import type { WorkoutSet } from '../types/models';
+import { groupWorkoutSets } from '../lib/exerciseGrouping';
 import { WorkoutSetRow } from './WorkoutSetRow';
 
 export function HistoryTab() {
@@ -126,18 +126,7 @@ export function HistoryTab() {
               ),
             );
 
-            // Group sets by exercise when expanded
-            const groups: { exerciseId: string; sets: WorkoutSet[] }[] = [];
-            if (isExpanded) {
-              for (const s of sessionSets) {
-                let g = groups.find((item) => item.exerciseId === s.exerciseId);
-                if (!g) {
-                  g = { exerciseId: s.exerciseId, sets: [] };
-                  groups.push(g);
-                }
-                g.sets.push(s);
-              }
-            }
+            const groups = isExpanded ? groupWorkoutSets(sessionSets, session.participantIds) : [];
 
             const isConfirmingDelete = confirmDeleteSessionId === session.id;
 

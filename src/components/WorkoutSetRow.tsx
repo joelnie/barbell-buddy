@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatSetLoad } from '../lib/metrics';
+import { formatSetSummary } from '../lib/metrics';
 import type { Exercise, Lifter, WorkoutSet } from '../types/models';
 
 interface WorkoutSetRowProps {
@@ -9,6 +9,14 @@ interface WorkoutSetRowProps {
   lifter?: Lifter;
   logger?: Lifter;
   children?: ReactNode;
+}
+
+export function SetValues({ set, exercise }: { set: WorkoutSet; exercise?: Exercise }) {
+  return (
+    <p className="text-sm font-bold tracking-tight tabular-nums">
+      {formatSetSummary(set, exercise)} {set.reps === 1 ? 'toisto' : 'toistoa'}
+    </p>
+  );
 }
 
 export function WorkoutSetRow({
@@ -33,9 +41,7 @@ export function WorkoutSetRow({
           <span>#{number}</span>
           {logger && logger.id !== set.lifterId && <span>(kirjasi {logger.name})</span>}
         </div>
-        <p className="text-base font-bold tracking-tight">
-          {formatSetLoad(set, exercise)} × {set.reps} {set.reps === 1 ? 'toisto' : 'toistoa'}
-        </p>
+        <SetValues set={set} exercise={exercise} />
       </div>
       {children}
     </div>

@@ -21,9 +21,9 @@
   - Tap **Uusi treeni** and select who is lifting together. Only selected participants can log or edit sets in that session—allowing other lifters to run separate sessions on the very same day—while non-participants can follow ongoing workouts live in read-only mode (**Käynnissä nyt**) inside the **Treeni** tab.
   - Tap **Lopeta treeni** when finished, or let Barbell Buddy **auto-save and finalize the session at `23:59`** local time automatically (completed sessions then move to **Historia**).
 - **4-Tab Mobile Experience**:
-  1. **Treeni**: Start a session, switch between partners in one tap, and log or edit sets live. **Lisää sarja** shows the selected lifter, reps and load. It stays above the tabs while adjusting the wheels and scrolls away when you reach the set list. Friends' other workouts remain read-only.
-  2. **Historia**: Browse all previous sessions, tap any session to inspect every exercise, set, rep, and weight, or delete sessions from history with an `"Oletko varma?"` confirmation.
-  3. **Kehitys**: Multi-lifter SVG progression charts (Top Weight, Estimated 1RM, and Pull-up mode breakdowns) + Personal Record cards.
+  1. **Treeni**: The partner switcher stays below the header even while reading sets. **Lisää sarja** shows the selected lifter, reps and load. It stays above the tabs while adjusting the wheels and scrolls away when you reach the set list. A fast wheel flick glides a short distance; +/− still moves one stop.
+  2. **Historia**: Browse previous workouts and expand a session to see the sets. As in active and read-only workouts, each exercise lists lifters in participant order and keeps their individual sets in logging order. Deleting a session requires confirmation.
+  3. **Kehitys**: Compare personal records in **Porukka**. In **Oma näkymä**, tap an exercise trend to inspect just that lifter’s chart without leaving the page. For estimated 1RM, the line shows the running record; tap a point for the day’s actual estimate and best set. Select a date in **Treeniaktiivisuus** and expand individual exercises for their sets.
   4. **Asetukset**: Switch Main User, customize themes & secondary widget border colors, manage users and exercises (**Joel** can rename exercises across all sessions), and restore deleted sessions (**Poistetut treenit**, visible to **Joel** at the bottom of Settings).
 - **Admin PIN**:
   - Switching Main User to **Joel** requires his 4-digit admin PIN.

@@ -1,9 +1,17 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+} from 'react';
 import { Minus, Plus } from 'lucide-react';
 import type { SliderStop } from '../lib/sliderOptions';
 
 export interface VerticalDiscreteSliderProps {
   id: string;
+  contextKey: string;
   label: string;
   stops: readonly SliderStop[];
   selectedIndex: number;
@@ -31,18 +39,14 @@ function computeSlotOpacity(absOffset: number): number {
   return Math.round(0.18 * (1 - (absOffset - 2) / 0.5) * 1000) / 1000;
 }
 
-function computeSlotScale(absOffset: number): number {
-  if (absOffset <= 1) {
-    return 1 - 0.1 * absOffset;
-  }
-  if (absOffset <= 2) {
-    return 0.9 - 0.1 * (absOffset - 1);
-  }
-  return 0.8;
+function computeSlotScale(offset: number, text: boolean): number {
+  const neighbor = text ? 0.88 : 0.66;
+  return offset <= 1 ? 1 - (1 - neighbor) * offset : neighbor - 0.08 * Math.min(1, offset - 1);
 }
 
 export function VerticalDiscreteSlider({
   id,
+  contextKey,
   label,
   stops,
   selectedIndex,
@@ -72,9 +76,56 @@ export function VerticalDiscreteSlider({
   const velocitySamples = useRef<{ y: number; t: number }[]>([]);
   const wheelDeltaAccum = useRef<number>(0);
 
-  const [dragVirtualIndex, setDragVirtualIndex] = useState<number | null>(null);
-  const isDragging = dragVirtualIndex !== null;
-  const virtualIndex = dragVirtualIndex ?? clampedIndex;
+  const frame = useRef<number | null>(null);
+  const dragIndex = useRef(clampedIndex);
+  const [motionIndex, setMotionIndex] = useState<number | null>(null);
+  const virtualIndex = motionIndex ?? clampedIndex;
+
+  const cancelGlide = useCallback(() => {
+    if (frame.current !== null) {
+      cancelAnimationFrame(frame.current);
+      frame.current = null;
+    }
+  }, []);
+
+  useLayoutEffect(() => {
+    activePointerId.current = null;
+    wheelDeltaAccum.current = 0;
+    setMotionIndex(null);
+    return cancelGlide;
+  }, [contextKey, maxIndex, cancelGlide]);
+
+  const selectDirectly = useCallback(
+    (index: number) => {
+      cancelGlide();
+      activePointerId.current = null;
+      setMotionIndex(null);
+      onSelectRef.current(index);
+    },
+    [cancelGlide],
+  );
+
+  // Commit the stop immediately. Animation frames only draw the drum, never change the draft.
+  const settle = (from: number, target: number, reducedMotion: boolean) => {
+    onSelectIndex(target);
+    if (reducedMotion || from === target || typeof requestAnimationFrame !== 'function') {
+      setMotionIndex(null);
+      return;
+    }
+    const start = performance.now();
+    const duration = Math.abs(target - from) <= 0.5 ? 120 : 200;
+    const tick = (now: number) => {
+      const remaining = Math.max(0, 1 - Math.max(0, now - start) / duration);
+      if (remaining === 0) {
+        setMotionIndex(null);
+        frame.current = null;
+        return;
+      }
+      setMotionIndex(target + (from - target) * remaining ** 3);
+      frame.current = requestAnimationFrame(tick);
+    };
+    frame.current = requestAnimationFrame(tick);
+  };
 
   // Native non-passive wheel listener so mouse/trackpad scrolling spins the drum cleanly
   useEffect(() => {
@@ -92,7 +143,7 @@ export function VerticalDiscreteSlider({
         // Scrolling wheel up (deltaY < 0) increases value toward +; scrolling down decreases toward -
         const nextIdx = Math.max(0, Math.min(maxIndexRef.current, clampedIndexRef.current - steps));
         if (nextIdx !== clampedIndexRef.current) {
-          onSelectRef.current(nextIdx);
+          selectDirectly(nextIdx);
         }
       }
     };
@@ -101,18 +152,21 @@ export function VerticalDiscreteSlider({
     return () => {
       el.removeEventListener('wheel', handleWheel);
     };
-  }, []);
+  }, [selectDirectly]);
 
   const handlePointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (maxIndex <= 0 || !Number.isFinite(e.clientY)) return;
+    if (activePointerId.current !== null || maxIndex <= 0 || !Number.isFinite(e.clientY)) return;
     e.preventDefault();
+    cancelGlide();
+    wheelDeltaAccum.current = 0;
     const pid = e.pointerId ?? 0;
     activePointerId.current = pid;
     dragStartY.current = e.clientY;
-    dragStartIndex.current = clampedIndex;
+    dragStartIndex.current = virtualIndex;
+    dragIndex.current = virtualIndex;
     maxMovementPx.current = 0;
     velocitySamples.current = [{ y: e.clientY, t: performance.now() }];
-    setDragVirtualIndex(clampedIndex);
+    setMotionIndex(virtualIndex);
 
     if (typeof e.currentTarget.setPointerCapture === 'function') {
       try {
@@ -133,7 +187,7 @@ export function VerticalDiscreteSlider({
 
     const now = performance.now();
     velocitySamples.current.push({ y: e.clientY, t: now });
-    while (velocitySamples.current.length > 6 && now - velocitySamples.current[0].t > 100) {
+    while (velocitySamples.current.length > 1 && now - velocitySamples.current[0].t > 90) {
       velocitySamples.current.shift();
     }
 
@@ -143,7 +197,8 @@ export function VerticalDiscreteSlider({
       0,
       Math.min(maxIndex, dragStartIndex.current + deltaY / ROW_HEIGHT_PX),
     );
-    setDragVirtualIndex(nextVirtual);
+    dragIndex.current = nextVirtual;
+    setMotionIndex(nextVirtual);
 
     const snapped = Math.round(nextVirtual);
     if (snapped !== clampedIndex) {
@@ -156,42 +211,32 @@ export function VerticalDiscreteSlider({
     if (activePointerId.current !== pid) return;
     activePointerId.current = null;
 
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     if (maxMovementPx.current < 5 && wheelRef.current && Number.isFinite(e.clientY)) {
       // Tap on a visible neighbor slot (+2, +1, -1, -2) selects it directly
       const rect = wheelRef.current.getBoundingClientRect();
       const centerY = rect.top + (rect.height > 0 ? rect.height / 2 : WHEEL_HEIGHT_PX / 2);
-      const tappedSlotOffset = Math.round((centerY - e.clientY) / ROW_HEIGHT_PX);
-      if (tappedSlotOffset !== 0 && Math.abs(tappedSlotOffset) <= 2) {
-        const target = Math.max(0, Math.min(maxIndex, dragStartIndex.current + tappedSlotOffset));
-        onSelectIndex(target);
-      }
-      setDragVirtualIndex(null);
+      const tappedIndex = Math.round(
+        dragStartIndex.current + (centerY - e.clientY) / ROW_HEIGHT_PX,
+      );
+      settle(dragIndex.current, Math.max(0, Math.min(maxIndex, tappedIndex)), reducedMotion);
       return;
     }
 
-    // Compute flick velocity for smooth momentum scrolling across longer ranges
+    // A pause before release cancels momentum. A fast flick adds at most two stops.
     const samples = velocitySamples.current;
-    let targetIndex = Math.round(dragVirtualIndex ?? clampedIndex);
-    if (samples.length >= 2) {
+    let extraStops = 0;
+    if (!reducedMotion && maxMovementPx.current >= ROW_HEIGHT_PX / 2 && samples.length >= 3) {
       const first = samples[0];
       const last = samples[samples.length - 1];
-      const dtMs = last.t - first.t;
-      if (dtMs > 8 && dtMs < 250) {
-        const velocityItemsPerSec = ((last.y - first.y) / ROW_HEIGHT_PX) * (1000 / dtMs);
-        if (Math.abs(velocityItemsPerSec) > 3.5) {
-          targetIndex = Math.max(
-            0,
-            Math.min(
-              maxIndex,
-              Math.round((dragVirtualIndex ?? clampedIndex) + velocityItemsPerSec * 0.2),
-            ),
-          );
-        }
+      const dt = last.t - first.t;
+      if (dt > 8 && performance.now() - last.t < 55) {
+        const projected = ((last.y - first.y) / ROW_HEIGHT_PX) * (80 / dt);
+        extraStops = Math.sign(projected) * Math.min(2, Math.round(Math.abs(projected)));
       }
     }
-
-    onSelectIndex(targetIndex);
-    setDragVirtualIndex(null);
+    const target = Math.max(0, Math.min(maxIndex, Math.round(dragIndex.current) + extraStops));
+    settle(dragIndex.current, target, reducedMotion);
   };
 
   // Render only slots strictly within +/-2 of the current wheel position (3rd+ are never visible)
@@ -225,7 +270,7 @@ export function VerticalDiscreteSlider({
         disabled={maxIndex === 0}
         onChange={(e) => {
           const idx = Math.max(0, Math.min(maxIndex, Number(e.target.value)));
-          onSelectIndex(idx);
+          selectDirectly(idx);
         }}
         className="peer sr-only"
       />
@@ -234,7 +279,7 @@ export function VerticalDiscreteSlider({
         type="button"
         aria-label={stepUpLabel}
         disabled={clampedIndex >= maxIndex}
-        onClick={() => onSelectIndex(Math.min(maxIndex, clampedIndex + 1))}
+        onClick={() => selectDirectly(Math.min(maxIndex, clampedIndex + 1))}
         className="bb-pill-idle grid w-full place-items-center rounded-xl transition active:scale-95 disabled:opacity-40"
       >
         <Plus className="size-5" aria-hidden="true" />
@@ -247,9 +292,10 @@ export function VerticalDiscreteSlider({
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointerInteraction}
-        onPointerCancel={() => {
+        onPointerCancel={(event) => {
+          if ((event.pointerId ?? 0) !== activePointerId.current) return;
           activePointerId.current = null;
-          setDragVirtualIndex(null);
+          setMotionIndex(null);
         }}
         style={{ height: WHEEL_HEIGHT_PX }}
         className="bb-slider-track relative w-full cursor-ns-resize touch-none overflow-hidden rounded-xl peer-focus-visible:ring-2 peer-focus-visible:ring-highlight"
@@ -271,11 +317,11 @@ export function VerticalDiscreteSlider({
           if (absOffset >= 2.5) return null;
 
           const opacity = computeSlotOpacity(absOffset);
-          const scale = computeSlotScale(absOffset);
           const yOffsetPx = -offset * ROW_HEIGHT_PX;
           const discreteOffset = idx - clampedIndex;
           const isCenterSelected = Math.round(virtualIndex) === idx;
           const isTextStop = stop.rawValue === 'Assisted' || stop.rawValue === 'Bodyweight';
+          const scale = computeSlotScale(absOffset, isTextStop);
 
           return (
             <div
@@ -289,17 +335,11 @@ export function VerticalDiscreteSlider({
                 opacity,
                 color: isCenterSelected ? 'var(--accent-text)' : 'var(--text-primary)',
               }}
-              className={`pointer-events-none absolute inset-x-0 flex items-center justify-center text-center tabular-nums ${
-                isDragging ? '' : 'transition-[transform,opacity,color] duration-150 ease-out'
-              } ${
-                isCenterSelected
-                  ? isTextStop
-                    ? 'text-base font-bold'
-                    : 'text-display font-bold'
-                  : isTextStop
-                    ? 'text-sm'
-                    : 'text-base'
-              }`}
+              className={`pointer-events-none absolute inset-x-0 flex items-center justify-center text-center font-bold tabular-nums ${
+                motionIndex === null
+                  ? 'transition-[transform,opacity,color] duration-150 ease-out'
+                  : ''
+              } ${isTextStop ? 'text-sm' : 'text-2xl tracking-tight'}`}
             >
               <span className="truncate">{stop.primaryLabel}</span>
             </div>
@@ -311,7 +351,7 @@ export function VerticalDiscreteSlider({
         type="button"
         aria-label={stepDownLabel}
         disabled={clampedIndex <= 0}
-        onClick={() => onSelectIndex(Math.max(0, clampedIndex - 1))}
+        onClick={() => selectDirectly(Math.max(0, clampedIndex - 1))}
         className="bb-pill-idle grid w-full place-items-center rounded-xl transition active:scale-95 disabled:opacity-40"
       >
         <Minus className="size-5" aria-hidden="true" />
