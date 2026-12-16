@@ -2,7 +2,7 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -95,15 +95,17 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ThemeMode>(readInitialTheme);
   const [accent, setAccentState] = useState<SecondaryAccent>(readInitialAccent);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-theme', theme);
     root.setAttribute('data-accent', accent);
 
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute('content', THEME_META_COLORS[theme]);
-    }
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', THEME_META_COLORS[theme]);
+    document
+      .querySelector('meta[name="color-scheme"]')
+      ?.setAttribute('content', theme === 'dark' ? 'dark' : 'light');
   }, [theme, accent]);
 
   const setTheme = useCallback((next: ThemeMode) => {

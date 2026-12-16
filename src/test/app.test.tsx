@@ -746,6 +746,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       meta.setAttribute('name', 'theme-color');
       document.head.appendChild(meta);
     }
+    const scheme = document.createElement('meta');
+    scheme.name = 'color-scheme';
+    document.head.appendChild(scheme);
 
     localStorage.setItem('theme-test-user', 'lifter-julie');
     render(<App store={store} mainUserStorageKey="theme-test-user" />);
@@ -772,6 +775,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(within(themeGroup).getByRole('button', { name: /^Vaalea$/i }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('light');
     expect(meta.getAttribute('content')).toBe('#f4f7fb');
+    expect(scheme.content).toBe('light');
 
     const lightAccentGroup = screen.getByRole('group', { name: /Sovelluksen korostusväri/i });
     await user.click(within(lightAccentGroup).getByRole('button', { name: /Neonvihreä/i }));
@@ -783,10 +787,14 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     ).not.toBeInTheDocument();
     expect(document.documentElement.getAttribute('data-theme')).toBe('pink');
     expect(meta.getAttribute('content')).toBe('#fff1f5');
+    expect(scheme.content).toBe('light');
     expect(screen.queryByRole('group', { name: /Sovelluksen korostusväri/i })).toBeNull();
     await user.click(within(themeGroup).getByRole('button', { name: 'Tumma' }));
     expect(screen.getByRole('button', { name: 'Neonvihreä' })).toHaveAttribute('aria-pressed', 'true');
+    expect(meta.getAttribute('content')).toBe('#090d16');
+    expect(scheme.content).toBe('dark');
 
+    scheme.remove();
     store.dispose();
   });
 
