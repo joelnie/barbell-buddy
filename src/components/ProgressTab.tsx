@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { Award, ChevronDown, ChevronUp, Info, TrendingUp, User, Users } from 'lucide-react';
 import { useApp, type ProgressViewMode } from '../context/AppContext';
 import {
-  EXERCISE_GROUP_OPTIONS,
   findDefaultExerciseForGroup,
   getExerciseGroupLabel,
   isBenchPressExercise,
@@ -18,7 +17,9 @@ import {
   type WeightedProgressMetric,
 } from '../lib/metrics';
 import type { Exercise, ExerciseGroup, PullupMode } from '../types/models';
+import { ExerciseGroupPicker } from './ExerciseGroupPicker';
 import { GroupedExerciseSelector } from './GroupedExerciseSelector';
+import { LifterAvatar } from './LifterAvatar';
 import { LifterInsightsView } from './LifterInsightsView';
 
 const TIME_RANGE_OPTIONS: readonly { id: ProgressTimeRange; label: string }[] = [
@@ -195,8 +196,7 @@ export function ProgressTab() {
       hasInitializedGroup: true,
       selectedBodyGroup: exercise.bodyGroup,
       selectedExerciseId: exercise.id,
-      pullupMode:
-        isBodyweightModeCategory(exercise.category) && mode ? mode : prev.pullupMode,
+      pullupMode: isBodyweightModeCategory(exercise.category) && mode ? mode : prev.pullupMode,
       weightedMetric: useE1rm ? 'e1rm' : prev.weightedMetric,
       visibleLifterIds: prev.visibleLifterIds.includes(lifterId)
         ? prev.visibleLifterIds
@@ -241,9 +241,7 @@ export function ProgressTab() {
     : [];
 
   const allValues = progression
-    ? visibleLifterIds.flatMap((id) =>
-        (progression.seriesByLifter[id] ?? []).map((pt) => pt.value),
-      )
+    ? visibleLifterIds.flatMap((id) => (progression.seriesByLifter[id] ?? []).map((pt) => pt.value))
     : [];
 
   const hasChartData = allValues.length > 0;
@@ -254,7 +252,7 @@ export function ProgressTab() {
 
   const chartWidth = 340;
   const chartHeight = 185;
-  const padLeft = 38;
+  const padLeft = 44;
   const padRight = 16;
   const padTop = 16;
   const padBottom = 30;
@@ -280,7 +278,7 @@ export function ProgressTab() {
 
   const showWeightedMetricToggle = Boolean(
     selectedExercise &&
-      (!isBodyweightModeCategory(selectedExercise.category) || pullupMode === 'weighted'),
+    (!isBodyweightModeCategory(selectedExercise.category) || pullupMode === 'weighted'),
   );
 
   // Build X-axis tick labels (start, optional midpoint when span >= 4 days, end)
@@ -315,36 +313,25 @@ export function ProgressTab() {
 
   return (
     <div className="space-y-4">
+      <h2 className="pt-2 text-display font-bold">Kehitys</h2>
       {/* Top Mode Switcher: Crew vs Single Lifter */}
-      <div
-        className="grid grid-cols-2 gap-1.5 rounded-2xl p-1"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          border: '1.5px solid var(--border-subtle)',
-        }}
-        role="group"
-        aria-label="Kehityksen näkymä"
-      >
+      <div className="bb-segments" role="group" aria-label="Kehityksen näkymä">
         <button
           type="button"
           aria-pressed={viewMode === 'crew'}
           onClick={() => setViewMode('crew')}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
-            viewMode === 'crew' ? 'bb-pill-active' : 'text-[var(--text-secondary)]'
-          }`}
+          className="flex items-center justify-center gap-2"
         >
-          <Users className="h-3.5 w-3.5" />
+          <Users className="size-4" aria-hidden="true" />
           Porukka
         </button>
         <button
           type="button"
           aria-pressed={viewMode === 'lifter'}
           onClick={() => setViewMode('lifter')}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
-            viewMode === 'lifter' ? 'bb-pill-active' : 'text-[var(--text-secondary)]'
-          }`}
+          className="flex items-center justify-center gap-2"
         >
-          <User className="h-3.5 w-3.5" />
+          <User className="size-4" aria-hidden="true" />
           Oma näkymä
         </button>
       </div>
@@ -361,40 +348,13 @@ export function ProgressTab() {
         />
       ) : (
         <>
-          {/* Controls Card */}
-          <section className="bb-widget space-y-3.5 p-4">
+          <section className="space-y-3" aria-label="Kehityksen suodattimet">
             <div className="space-y-2">
-              <label
-                htmlFor="progress-exercise-select"
-                className="block text-xs font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Seuraa liikkeen kehitystä
-              </label>
-
-              <div
-                className="grid grid-cols-3 gap-1.5"
-                role="group"
-                aria-label="Kehityksen liikeryhmä"
-              >
-                {EXERCISE_GROUP_OPTIONS.map((group) => {
-                  const isSelected = selectedBodyGroup === group.id;
-                  return (
-                    <button
-                      key={group.id}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => handleSelectBodyGroup(group.id)}
-                      className={`rounded-xl py-2 text-xs font-bold transition ${
-                        isSelected ? 'bb-pill-active' : 'bb-pill-idle'
-                      }`}
-                    >
-                      {group.label}
-                    </button>
-                  );
-                })}
-              </div>
-
+              <ExerciseGroupPicker
+                ariaLabel="Kehityksen liikeryhmä"
+                value={selectedBodyGroup}
+                onSelect={handleSelectBodyGroup}
+              />
               <GroupedExerciseSelector
                 id="progress-exercise-select"
                 ariaLabel="Kehityksen liike"
@@ -405,7 +365,7 @@ export function ProgressTab() {
             </div>
 
             {selectedExercise && isBodyweightModeCategory(selectedExercise.category) && (
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Leuanvedon seurantatapa">
+              <div className="bb-segments" role="group" aria-label="Leuanvedon seurantatapa">
                 {(
                   [
                     { id: 'assisted', label: 'Kuminauha' },
@@ -418,9 +378,6 @@ export function ProgressTab() {
                     type="button"
                     aria-pressed={pullupMode === opt.id}
                     onClick={() => setPullupMode(opt.id)}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
-                      pullupMode === opt.id ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
                   >
                     {opt.label}
                   </button>
@@ -430,7 +387,7 @@ export function ProgressTab() {
 
             {showWeightedMetricToggle && progression && (
               <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2" role="group" aria-label="Kehitysmittari">
+                <div className="bb-segments" role="group" aria-label="Kehitysmittari">
                   <button
                     type="button"
                     aria-pressed={weightedMetric === 'topWeight'}
@@ -438,9 +395,6 @@ export function ProgressTab() {
                       setWeightedMetric('topWeight');
                       setShowOneRmInfo(false);
                     }}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
-                      weightedMetric === 'topWeight' ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
                   >
                     Maksimipaino ({progression.yAxisUnit})
                   </button>
@@ -448,16 +402,13 @@ export function ProgressTab() {
                     type="button"
                     aria-pressed={weightedMetric === 'e1rm'}
                     onClick={() => setWeightedMetric('e1rm')}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
-                      weightedMetric === 'e1rm' ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
                   >
                     Arvioitu 1RM ({progression.yAxisUnit})
                   </button>
                 </div>
 
                 {weightedMetric === 'e1rm' && (
-                  <div data-testid="e1rm-info-dropdown" className="bb-subcard px-3 py-2.5">
+                  <div data-testid="e1rm-info-dropdown" className="px-1">
                     <button
                       type="button"
                       aria-expanded={showOneRmInfo}
@@ -465,7 +416,7 @@ export function ProgressTab() {
                       className="flex w-full items-center justify-between gap-2 text-left text-xs font-bold transition hover:opacity-95"
                       style={{ color: 'var(--accent-text)' }}
                     >
-                      <span className="flex items-center gap-1.5">
+                      <span className="flex items-center gap-2">
                         <Info className="h-3.5 w-3.5 shrink-0" />
                         <span>Miten Arvioitu 1RM lasketaan?</span>
                       </span>
@@ -478,7 +429,7 @@ export function ProgressTab() {
 
                     {showOneRmInfo && (
                       <div
-                        className="mt-2 space-y-1.5 border-t pt-2 text-xs leading-relaxed"
+                        className="space-y-2 border-t pt-2 text-sm leading-relaxed"
                         style={{
                           borderColor: 'var(--border-subtle)',
                           color: 'var(--text-secondary)',
@@ -489,7 +440,7 @@ export function ProgressTab() {
                           <strong>Epleyn kaavalla</strong>:
                         </p>
                         <p
-                          className="rounded-lg px-2.5 py-1.5 font-mono text-[11px] font-bold"
+                          className="rounded-lg px-3 py-2 text-sm font-bold tabular-nums"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             color: 'var(--accent-text)',
@@ -509,7 +460,11 @@ export function ProgressTab() {
             )}
 
             {/* Time Range Filter */}
-            <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Aikaväli">
+            <div
+              className="grid grid-cols-3 border-b border-subtle"
+              role="group"
+              aria-label="Aikaväli"
+            >
               {TIME_RANGE_OPTIONS.map((opt) => {
                 const active = timeRange === opt.id;
                 return (
@@ -518,8 +473,10 @@ export function ProgressTab() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setTimeRange(opt.id)}
-                    className={`rounded-xl py-1.5 text-xs font-bold transition ${
-                      active ? 'bb-pill-active' : 'bb-pill-idle'
+                    className={`border-b-2 text-sm transition-colors ${
+                      active
+                        ? 'border-highlight font-bold text-highlight'
+                        : 'border-transparent text-muted'
                     }`}
                   >
                     {opt.label}
@@ -529,7 +486,7 @@ export function ProgressTab() {
             </div>
 
             {/* Lifter Toggles */}
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Vertaile treenaajia">
+            <div className="flex flex-wrap gap-1" role="group" aria-label="Vertaile treenaajia">
               {snapshot.lifters.map((lifter) => {
                 const active = visibleLifterIds.includes(lifter.id);
                 return (
@@ -538,13 +495,18 @@ export function ProgressTab() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => toggleLifterVisibility(lifter.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold transition ${
-                      active ? 'bb-pill-active' : 'bb-pill-idle opacity-60'
+                    className={`inline-flex flex-auto items-center justify-center gap-2 rounded-xl border px-2 text-xs transition-colors ${
+                      active
+                        ? 'border-transparent bg-elevated font-bold'
+                        : 'border-subtle text-muted'
                     }`}
                   >
                     <span
-                      className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: lifter.avatarColor }}
+                      className="size-2 shrink-0 rounded-full border-2"
+                      style={{
+                        backgroundColor: active ? lifter.avatarColor : 'transparent',
+                        borderColor: lifter.avatarColor,
+                      }}
                     />
                     {lifter.name}
                   </button>
@@ -556,10 +518,10 @@ export function ProgressTab() {
           {!selectedExercise || !progression ? (
             <section className="bb-widget flex flex-col items-center p-8 text-center">
               <TrendingUp className="mb-2 h-6 w-6" style={{ color: 'var(--text-muted)' }} />
-              <p className="text-sm font-semibold">
+              <p className="text-sm font-bold">
                 Ei vielä liikkeitä ryhmässä {getExerciseGroupLabel(selectedBodyGroup)}
               </p>
-              <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                 Lisää uusi liike Treeni- tai Asetukset-välilehdellä nähdäksesi kehityskäyrät.
               </p>
             </section>
@@ -570,22 +532,22 @@ export function ProgressTab() {
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-                    <h3 className="text-sm font-extrabold">Kehitys treeneittäin</h3>
+                    <h3 className="text-base font-bold">Kehitys treeneittäin</h3>
                   </div>
-                  <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
+                  <span className="text-xs font-bold" style={{ color: 'var(--text-muted)' }}>
                     {progression.yAxisUnit}
                   </span>
                 </div>
 
                 {!hasChartData ? (
-                  <div className="bb-subcard flex flex-col items-center py-9 text-center">
+                  <div className="flex flex-col items-center px-3 py-6 text-center">
                     <TrendingUp className="mb-2 h-6 w-6" style={{ color: 'var(--text-muted)' }} />
-                    <p className="text-sm font-semibold">
+                    <p className="text-sm font-bold">
                       {timeRange === 'all'
                         ? `Ei vielä sarjoja liikkeelle ${selectedExercise.name}`
                         : `Ei sarjoja valitulla aikavälillä (${selectedExercise.name})`}
                     </p>
-                    <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                       {timeRange === 'all'
                         ? 'Kirjaa sarjoja Treeni-välilehdellä nähdäksesi kehityskäyrät.'
                         : 'Kokeile pidempää aikaväliä nähdäksesi aiemmat treenit.'}
@@ -616,7 +578,7 @@ export function ProgressTab() {
                               x={padLeft - 6}
                               y={y + 3.5}
                               textAnchor="end"
-                              fontSize="9.5"
+                              fontSize="12"
                               fill="var(--text-muted)"
                             >
                               {formatWeightNumber(val)}
@@ -632,7 +594,7 @@ export function ProgressTab() {
                           x={tick.x}
                           y={chartHeight - 6}
                           textAnchor={tick.anchor}
-                          fontSize="9.5"
+                          fontSize="12"
                           fill="var(--text-muted)"
                         >
                           {tick.label}
@@ -668,24 +630,34 @@ export function ProgressTab() {
                                 const isPointSelected =
                                   selectedPoint?.lifterId === lifter.id &&
                                   selectedPoint?.point.sessionDate === pt.sessionDate;
+                                const togglePoint = () => {
+                                  setSelectedPoint((prev) =>
+                                    prev?.lifterId === lifter.id &&
+                                    prev.point.sessionDate === pt.sessionDate
+                                      ? null
+                                      : {
+                                          lifterId: lifter.id,
+                                          lifterName: lifter.name,
+                                          avatarColor: lifter.avatarColor,
+                                          point: pt,
+                                        },
+                                  );
+                                };
                                 return (
                                   <g
                                     key={`${lifter.id}-${pt.sessionDate}`}
                                     className="cursor-pointer"
-                                    onClick={() =>
-                                      setSelectedPoint((prev) =>
-                                        prev &&
-                                        prev.lifterId === lifter.id &&
-                                        prev.point.sessionDate === pt.sessionDate
-                                          ? null
-                                          : {
-                                              lifterId: lifter.id,
-                                              lifterName: lifter.name,
-                                              avatarColor: lifter.avatarColor,
-                                              point: pt,
-                                            },
-                                      )
-                                    }
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-pressed={isPointSelected}
+                                    aria-label={`${lifter.name} ${pt.sessionDate}: ${formatWeightNumber(pt.value)} ${progression.yAxisUnit}`}
+                                    onClick={togglePoint}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter' || event.key === ' ') {
+                                        event.preventDefault();
+                                        togglePoint();
+                                      }
+                                    }}
                                   >
                                     {isPointSelected && (
                                       <circle
@@ -707,12 +679,13 @@ export function ProgressTab() {
                                       strokeWidth="1.5"
                                     >
                                       <title>
-                                        {lifter.name} ({pt.sessionDate}): {formatWeightNumber(pt.value)}{' '}
-                                        {progression.yAxisUnit} ({pt.detailLabel})
+                                        {lifter.name} ({pt.sessionDate}):{' '}
+                                        {formatWeightNumber(pt.value)} {progression.yAxisUnit} (
+                                        {pt.detailLabel})
                                       </title>
                                     </circle>
                                     {/* Larger invisible touch target for mobile taps */}
-                                    <circle cx={cx} cy={cy} r="11" fill="transparent" />
+                                    <circle cx={cx} cy={cy} r="16" fill="transparent" />
                                   </g>
                                 );
                               })}
@@ -725,10 +698,10 @@ export function ProgressTab() {
                     {selectedPoint ? (
                       <div
                         data-testid="chart-point-tooltip"
-                        className="bb-subcard mt-2.5 flex items-start justify-between gap-2 px-3 py-2 text-xs"
+                        className="bb-subcard mt-3 flex flex-wrap items-start justify-between gap-2 p-3 text-xs tabular-nums"
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 font-bold">
+                          <div className="flex items-center gap-2 font-bold">
                             <span
                               className="h-2.5 w-2.5 shrink-0 rounded-full"
                               style={{ backgroundColor: selectedPoint.avatarColor }}
@@ -740,7 +713,7 @@ export function ProgressTab() {
                           </div>
                           {selectedPoint.point.carriedFromDate ? (
                             <div
-                              className="mt-0.5 text-[11px]"
+                              className="mt-1 text-xs"
                               style={{ color: 'var(--text-secondary)' }}
                             >
                               Ylläpidetty ennätys ({selectedPoint.point.carriedFromDate}) · Treenin
@@ -751,25 +724,19 @@ export function ProgressTab() {
                             </div>
                           ) : (
                             <div
-                              className="mt-0.5 text-[11px]"
+                              className="mt-1 text-xs"
                               style={{ color: 'var(--text-secondary)' }}
                             >
                               Paras sarja: {selectedPoint.point.detailLabel}
                             </div>
                           )}
                         </div>
-                        <div
-                          className="shrink-0 text-sm font-extrabold"
-                          style={{ color: 'var(--accent-text)' }}
-                        >
+                        <div className="shrink-0 text-base font-bold text-highlight">
                           {formatWeightNumber(selectedPoint.point.value)} {progression.yAxisUnit}
                         </div>
                       </div>
                     ) : (
-                      <p
-                        className="mt-1.5 text-center text-[10px]"
-                        style={{ color: 'var(--text-muted)' }}
-                      >
+                      <p className="mt-2 text-center text-xs text-muted">
                         Napauta pistettä nähdäksesi treenin tiedot
                       </p>
                     )}
@@ -781,46 +748,40 @@ export function ProgressTab() {
               <section className="bb-widget p-4">
                 <div className="mb-3 flex items-center gap-2">
                   <Award className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-                  <h3 className="text-sm font-extrabold">
+                  <h3 className="text-base font-bold">
                     {showWeightedMetricToggle && weightedMetric === 'e1rm'
                       ? 'Porukan arvioidut ykkösmaksimit'
                       : 'Porukan omat ennätykset'}
                   </h3>
                 </div>
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <div className="divide-y divide-subtle">
                   {snapshot.lifters.map((lifter) => {
                     const pr = progression.prsByLifter[lifter.id];
                     return (
-                      <div key={lifter.id} className="bb-subcard p-3">
+                      <div key={lifter.id} className="py-3 tabular-nums">
                         <div className="flex items-center gap-2">
-                          <span
-                            className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
-                            style={{ backgroundColor: lifter.avatarColor }}
-                          >
-                            {lifter.name.slice(0, 1).toUpperCase()}
-                          </span>
-                          <span className="text-sm font-bold">{lifter.name}</span>
+                          <LifterAvatar lifter={lifter} />
+                          <span className="min-w-0 flex-1 text-sm font-bold">{lifter.name}</span>
+                          {pr && (
+                            <span className="text-display font-bold text-highlight">
+                              {formatWeightNumber(pr.bestValue)} {pr.unit}
+                            </span>
+                          )}
                         </div>
 
                         {pr ? (
-                          <div className="mt-2">
-                            <div
-                              className="text-lg font-extrabold"
-                              style={{ color: 'var(--accent-text)' }}
-                            >
-                              {formatWeightNumber(pr.bestValue)} {pr.unit}
-                            </div>
-                            <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                          <div className="mt-1 pl-10">
+                            <div className="text-sm text-secondary">
                               Paras sarja: {pr.bestSetLabel}
                             </div>
-                            <div className="mt-0.5 text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            <div className="mt-1 text-xs text-muted">
                               {pr.sessionDate} · {pr.totalSets}{' '}
                               {pr.totalSets === 1 ? 'sarja yhteensä' : 'sarjaa yhteensä'}
                             </div>
                           </div>
                         ) : (
-                          <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
+                          <p className="mt-1 pl-10 text-xs text-muted">
                             Ei vielä kirjattuja sarjoja
                           </p>
                         )}

@@ -20,13 +20,13 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
   return (
     <nav
       aria-label="Päänavigaatio"
-      className="bb-safe-bottom fixed right-0 bottom-0 left-0 z-30 border-t px-2 pt-2 backdrop-blur-md"
-      style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 92%, transparent)',
-        borderColor: 'var(--accent-border)',
-      }}
+      className="bb-safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-subtle"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 gap-1">
+      <div
+        role="tablist"
+        aria-label="Välilehdet"
+        className="mx-auto grid h-full max-w-lg grid-cols-4"
+      >
         {NAV_ITEMS.map(({ id, label, Icon }) => {
           const isActive = activeTab === id;
           return (
@@ -34,30 +34,28 @@ export function BottomNav({ activeTab, onSelectTab }: BottomNavProps) {
               key={id}
               type="button"
               role="tab"
+              aria-label={label}
+              aria-description={
+                id === 'session' && activeSessionForMainUser ? 'Käynnissä oleva treeni' : undefined
+              }
               aria-selected={isActive}
               onClick={() => onSelectTab(id)}
-              className={`relative flex flex-col items-center justify-center gap-1 rounded-xl py-2 text-xs font-semibold transition ${
-                isActive ? 'bb-pill-active' : ''
+              className={`relative flex flex-col items-center justify-center gap-1 text-xs transition-colors ${
+                isActive ? 'font-bold text-highlight' : 'text-muted'
               }`}
-              style={
-                isActive
-                  ? undefined
-                  : {
-                      color: 'var(--text-muted)',
-                      border: '1.5px solid transparent',
-                    }
-              }
             >
-              <div className="relative">
-                <Icon className="h-5 w-5" />
+              {isActive && (
+                <span className="absolute top-0 h-0.5 w-8 rounded-full bg-[var(--accent)]" />
+              )}
+              <span className="relative">
+                <Icon aria-hidden="true" className="size-5" strokeWidth={isActive ? 2.5 : 2} />
                 {id === 'session' && activeSessionForMainUser && (
                   <span
                     title="Käynnissä oleva treeni"
-                    className="absolute -top-1 -right-1.5 h-2.5 w-2.5 rounded-full"
-                    style={{ backgroundColor: 'var(--accent)' }}
+                    className="absolute top-0 -right-2 size-2 rounded-full bg-[var(--accent)]"
                   />
                 )}
-              </div>
+              </span>
               <span>{label}</span>
             </button>
           );

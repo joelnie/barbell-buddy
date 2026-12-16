@@ -4,21 +4,17 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Clock,
   Dumbbell,
   Pencil,
   Plus,
-  Sparkles,
   Trash2,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { formatLocalDate, isSessionActiveAt } from '../lib/dates';
 import {
   EXERCISE_CATEGORY_OPTIONS,
-  EXERCISE_GROUP_OPTIONS,
   findDefaultSessionExercise,
   formatHeroPhrase,
   isBodyweightModeCategory,
@@ -40,15 +36,14 @@ import {
   resolveInitialRepsIndex,
   resolveInitialWeightIndex,
 } from '../lib/sliderOptions';
-import type {
-  ExerciseCategory,
-  ExerciseGroup,
-  PullupMode,
-  WorkoutSet,
-} from '../types/models';
+import type { ExerciseCategory, ExerciseGroup, PullupMode, WorkoutSet } from '../types/models';
+import { ExerciseGroupPicker } from './ExerciseGroupPicker';
 import { GroupedExerciseSelector } from './GroupedExerciseSelector';
+import { LifterAvatar } from './LifterAvatar';
 import { LiveWorkoutsSection } from './LiveWorkoutsSection';
 import { VerticalDiscreteSlider } from './VerticalDiscreteSlider';
+import { WorkoutIntro } from './WorkoutIntro';
+import { WorkoutSetRow } from './WorkoutSetRow';
 
 export function SessionTab() {
   const {
@@ -88,9 +83,7 @@ export function SessionTab() {
   // Collapsible exercise groups in active session feed
   const [expandedExerciseIds, setExpandedExerciseIds] = useState<Set<string>>(() => {
     if (!activeSessionForMainUser) return new Set();
-    const setsForActive = snapshot.sets.filter(
-      (s) => s.sessionId === activeSessionForMainUser.id,
-    );
+    const setsForActive = snapshot.sets.filter((s) => s.sessionId === activeSessionForMainUser.id);
     const latest = setsForActive[setsForActive.length - 1];
     return latest ? new Set([latest.exerciseId]) : new Set();
   });
@@ -98,9 +91,7 @@ export function SessionTab() {
   const seenSetIdsRef = useRef<Set<string>>(
     new Set(
       activeSessionForMainUser
-        ? snapshot.sets
-            .filter((s) => s.sessionId === activeSessionForMainUser.id)
-            .map((s) => s.id)
+        ? snapshot.sets.filter((s) => s.sessionId === activeSessionForMainUser.id).map((s) => s.id)
         : [],
     ),
   );
@@ -242,6 +233,8 @@ export function SessionTab() {
 
   const repsIndex = isDraftInitializedForCurrent ? sessionDraft.repsIndex : defaultRepsIndex;
   const weightIndex = isDraftInitializedForCurrent ? sessionDraft.weightIndex : defaultWeightIndex;
+  const safeRepStop = repsStops[Math.max(0, Math.min(repsStops.length - 1, repsIndex))];
+  const safeWeightStop = weightStops[Math.max(0, Math.min(weightStops.length - 1, weightIndex))];
 
   // Keep AppContext sessionDraft synced across tab switches while defaulting from last set on exercise/lifter change
   useEffect(() => {
@@ -436,10 +429,6 @@ export function SessionTab() {
     if (!activeSessionForMainUser || !selectedExercise || !effectiveLifterId) return;
     setFormError(null);
 
-    const safeRepStop = repsStops[Math.max(0, Math.min(repsStops.length - 1, repsIndex))];
-    const safeWeightStop =
-      weightStops[Math.max(0, Math.min(weightStops.length - 1, weightIndex))];
-
     if (!safeRepStop || !safeWeightStop) return;
 
     const parsedReps = typeof safeRepStop.rawValue === 'number' ? safeRepStop.rawValue : 1;
@@ -581,153 +570,95 @@ export function SessionTab() {
   if (!activeSessionForMainUser) {
     return (
       <div className="space-y-4">
-        <section className="bb-widget p-5">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold"
-                style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                {todayStr}
-              </span>
-              <h2
-                data-testid="idle-hero-greeting"
-                className="mt-2.5 text-xl font-extrabold"
-              >
-                {formatHeroPhrase(heroTemplate, mainUser.name)}
-              </h2>
-              <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                Aloita treeni yksin tai valitse päivän treenikaverit. Vain valitut treenaajat
-                voivat muokata treeniä ja kirjata siihen sarjoja.
+        {!showNewSessionPicker ? (
+          <WorkoutIntro
+            date={todayStr}
+            greeting={formatHeroPhrase(heroTemplate, mainUser.name)}
+            compact={otherActiveSessions.length > 0}
+            onStart={openNewSessionFlow}
+          />
+        ) : (
+          <section className="pt-2">
+            <div className="mb-4">
+              <p className="bb-label mb-2">Uusi treeni · {todayStr}</p>
+              <h2 className="text-display font-bold">Valitse treenaajat</h2>
+              <p className="mt-2 text-sm text-secondary">
+                Vain valitut treenaajat voivat kirjata ja muokata sarjoja tässä treenissä.
               </p>
             </div>
-          </div>
 
-          {!showNewSessionPicker ? (
-            <div className="mt-5 space-y-3">
+            <div className="space-y-2">
+              {snapshot.lifters.map((lifter) => {
+                const isBusy = busyLifterIds.has(lifter.id);
+                const isChecked = selectedParticipantIds.includes(lifter.id);
+
+                return (
+                  <button
+                    key={lifter.id}
+                    type="button"
+                    disabled={isBusy}
+                    aria-pressed={isChecked}
+                    onClick={() => toggleParticipantCandidate(lifter.id)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors ${
+                      isChecked ? 'bb-pill-active' : 'border border-subtle bg-surface'
+                    } disabled:opacity-60`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <LifterAvatar lifter={lifter} size="size-10" />
+                      <div>
+                        <span className="text-base font-bold">{lifter.name}</span>
+                        {lifter.id === mainUser.id && <span className="ml-2 text-xs">(Sinä)</span>}
+                        {isBusy && (
+                          <div className="text-xs text-muted">
+                            Toisessa käynnissä olevassa treenissä
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`grid size-6 shrink-0 place-items-center rounded-full ${
+                        isChecked
+                          ? 'bg-[var(--accent)] text-[var(--accent-on-fill)]'
+                          : 'border border-muted'
+                      }`}
+                    >
+                      {isChecked && <Check aria-hidden="true" className="size-4" strokeWidth={3} />}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {sessionError && (
+              <p
+                role="alert"
+                className="mt-3 rounded-xl px-3 py-2 text-xs font-bold"
+                style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+              >
+                {sessionError}
+              </p>
+            )}
+
+            <div className="mt-6 flex gap-2">
               <button
                 type="button"
-                onClick={openNewSessionFlow}
-                className="bb-btn-primary flex w-full items-center justify-center gap-2 py-3.5 text-base shadow-sm"
+                onClick={() => setShowNewSessionPicker(false)}
+                className="bb-pill-idle flex-1 rounded-2xl py-4 text-sm font-bold"
               >
-                <Plus className="h-5 w-5" />
-                <span>Uusi treeni</span>
+                Peruuta
               </button>
-
-              <div
-                className="flex items-center text-xs"
-                style={{ color: 'var(--text-muted)' }}
+              <button
+                type="button"
+                disabled={selectedParticipantIds.length === 0}
+                onClick={handleStartSession}
+                className="bb-btn-primary flex-[2] py-4 text-base"
               >
-                <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5 shrink-0" />
-                  Tallentuu automaattisesti klo 23.59, jos treeniä ei lopeteta
-                </span>
-              </div>
+                Aloita treeni ({selectedParticipantIds.length})
+              </button>
             </div>
-          ) : (
-            <div className="mt-5 border-t pt-4" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="mb-3 flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-extrabold">
-                    Valitse treenaajat ({todayStr})
-                  </h3>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Kaikki valitut näkevät treenin ja voivat kirjata sarjoja reaaliajassa.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowNewSessionPicker(false)}
-                  aria-label="Sulje uuden treenin valinta"
-                  className="rounded-lg p-1"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-
-              <div className="space-y-2">
-                {snapshot.lifters.map((lifter) => {
-                  const isBusy = busyLifterIds.has(lifter.id);
-                  const isChecked = selectedParticipantIds.includes(lifter.id);
-
-                  return (
-                    <button
-                      key={lifter.id}
-                      type="button"
-                      disabled={isBusy}
-                      aria-pressed={isChecked}
-                      onClick={() => toggleParticipantCandidate(lifter.id)}
-                      className={`flex w-full items-center justify-between rounded-xl px-3.5 py-3 text-left transition ${
-                        isChecked ? 'bb-pill-active' : 'bb-pill-idle'
-                      } ${isBusy ? 'cursor-not-allowed opacity-55' : ''}`}
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="flex h-7 w-7 items-center justify-center rounded-full text-xs font-extrabold text-white"
-                          style={{ backgroundColor: lifter.avatarColor }}
-                        >
-                          {lifter.name.slice(0, 1).toUpperCase()}
-                        </span>
-                        <div>
-                          <span className="text-sm font-bold">{lifter.name}</span>
-                          {lifter.id === mainUser.id && (
-                            <span className="ml-1.5 text-[11px] opacity-80">(Sinä)</span>
-                          )}
-                          {isBusy && (
-                            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                              Toisessa käynnissä olevassa treenissä
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      <div
-                        className="flex h-5 w-5 items-center justify-center rounded-md border"
-                        style={{
-                          borderColor: isChecked ? 'var(--accent)' : 'var(--border-subtle)',
-                          backgroundColor: isChecked ? 'var(--accent)' : 'transparent',
-                          color: isChecked ? 'var(--accent-on-fill)' : 'transparent',
-                        }}
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {sessionError && (
-                <p
-                  role="alert"
-                  className="mt-3 rounded-xl px-3 py-2 text-xs font-semibold"
-                  style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
-                >
-                  {sessionError}
-                </p>
-              )}
-
-              <div className="mt-4 flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowNewSessionPicker(false)}
-                  className="bb-pill-idle flex-1 rounded-xl py-2.5 text-sm font-semibold"
-                >
-                  Peruuta
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedParticipantIds.length === 0}
-                  onClick={handleStartSession}
-                  className="bb-btn-primary flex-[2] py-2.5 text-sm"
-                >
-                  Aloita treeni ({selectedParticipantIds.length})
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+          </section>
+        )}
 
         <LiveWorkoutsSection
           sessions={otherActiveSessions}
@@ -763,107 +694,83 @@ export function SessionTab() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="bb-session flex flex-col gap-4">
       {addedToastText && (
         <div
           role="status"
           aria-live="polite"
           data-testid="set-added-toast"
-          className="pointer-events-none fixed top-20 right-4 left-4 z-40 mx-auto flex max-w-xs items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold shadow-lg"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            border: '2px solid var(--accent)',
-            color: 'var(--accent-text)',
-            boxShadow: 'var(--accent-glow)',
-          }}
+          className="bb-toast pointer-events-none fixed inset-x-4 z-40 mx-auto flex w-fit max-w-xs items-center justify-center gap-2 rounded-full px-4 py-3 text-sm font-bold"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <CheckCircle2 className="size-5 shrink-0 text-highlight" aria-hidden="true" />
           <span className="truncate">{addedToastText}</span>
         </div>
       )}
 
-      {/* Active Session Banner */}
-      <section className="bb-widget p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <span
-                className="inline-block h-2.5 w-2.5 rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
-              <h2 className="text-lg font-extrabold tracking-tight">
-                Treeni {activeSessionForMainUser.sessionDate}
-              </h2>
-            </div>
-            <p className="mt-0.5 flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-              <Clock className="h-3 w-3" />
-              <span>Tallentuu autom. klo 23.59</span>
-              <span>·</span>
-              <span>
-                {sessionSets.length} {sessionSets.length === 1 ? 'sarja kirjattu' : 'sarjaa kirjattu'}
-              </span>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="tabular-nums">
+            <h2 className="text-base font-bold tracking-tight">
+              Treeni {activeSessionForMainUser.sessionDate}
+            </h2>
+            <p className="text-xs text-muted">
+              {sessionSets.length} {sessionSets.length === 1 ? 'sarja' : 'sarjaa'} · Tallentuu klo
+              23.59
             </p>
           </div>
-
           <button
             type="button"
             onClick={handleEndSession}
-            className="flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition active:scale-95"
-            style={{
-              backgroundColor: 'var(--danger-soft)',
-              color: 'var(--danger)',
-              border: '1px solid var(--danger)',
-            }}
+            className="flex shrink-0 items-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
           >
-            <CheckCircle2 className="h-4 w-4" />
+            <CheckCircle2 className="hidden size-4 min-[360px]:block" aria-hidden="true" />
             <span>Lopeta treeni</span>
           </button>
         </div>
 
-        {/* Participant Chips + Late Joiner */}
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 flex items-center gap-1 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-            <Users className="h-3.5 w-3.5" />
-            Mukana:
-          </span>
-          {sessionParticipants.map((p) => (
-            <span
-              key={p.id}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold"
-              style={{
-                backgroundColor: 'var(--bg-elevated)',
-                border: '1px solid var(--border-subtle)',
-              }}
-            >
-              <span
-                className="h-2 w-2 rounded-full"
-                style={{ backgroundColor: p.avatarColor }}
-              />
-              {p.name}
-            </span>
-          ))}
-
+        <div
+          className="flex flex-wrap items-center gap-2"
+          role="group"
+          aria-label="Kenelle kirjataan"
+        >
+          {sessionParticipants.map((lifter) => {
+            const selected = lifter.id === effectiveLifterId;
+            return (
+              <button
+                key={lifter.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => handleSelectLifter(lifter.id)}
+                className={`flex max-w-full flex-auto items-center justify-center gap-2 rounded-xl px-2 py-2 text-sm font-bold transition-colors ${
+                  selected ? 'bb-pill-active' : 'bb-pill-idle'
+                }`}
+              >
+                {sessionParticipants.length <= 2 && <LifterAvatar lifter={lifter} size="size-6" />}
+                <span className="truncate">{lifter.name}</span>
+                {selected && (
+                  <Check className="size-4 shrink-0" strokeWidth={3} aria-hidden="true" />
+                )}
+              </button>
+            );
+          })}
           {availableLateJoiners.length > 0 && (
             <button
               type="button"
               onClick={() => setShowAddParticipant((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                color: 'var(--accent-text)',
-              }}
+              aria-expanded={showAddParticipant}
+              aria-label="Lisää treenaaja"
+              title="Lisää treenaaja"
+              className="flex items-center justify-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
             >
-              <UserPlus className="h-3 w-3" />
-              <span>Lisää treenaaja</span>
+              {showAddParticipant ? <X className="size-4" /> : <UserPlus className="size-4" />}
+              {sessionParticipants.length === 1 && <span>Lisää treenaaja</span>}
             </button>
           )}
         </div>
 
         {showAddParticipant && availableLateJoiners.length > 0 && (
-          <div className="bb-subcard mt-3 flex flex-wrap items-center gap-2 p-2.5">
-            <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Liity käynnissä olevaan treeniin:
-            </span>
+          <div className="bb-widget flex flex-wrap items-center gap-2 p-3">
+            <span className="w-full text-sm font-bold">Lisää treenaaja</span>
             {availableLateJoiners.map((lifter) => (
               <button
                 key={lifter.id}
@@ -873,10 +780,12 @@ export function SessionTab() {
                     await store.addParticipantToSession(activeSessionForMainUser.id, lifter.id);
                     setShowAddParticipant(false);
                   } catch (err) {
-                    setFormError(err instanceof Error ? err.message : 'Treenaajan lisääminen epäonnistui.');
+                    setFormError(
+                      err instanceof Error ? err.message : 'Treenaajan lisääminen epäonnistui.',
+                    );
                   }
                 }}
-                className="bb-pill-active rounded-full px-3 py-1 text-xs font-bold"
+                className="bb-pill-idle rounded-xl px-3 text-sm font-bold"
               >
                 + {lifter.name}
               </button>
@@ -885,99 +794,14 @@ export function SessionTab() {
         )}
       </section>
 
-      {/* Quick Set Logger Widget */}
-      <section className="bb-widget p-4">
-        <form onSubmit={handleAddSet} className="space-y-4">
-          {/* 1-Tap Lifter Switcher */}
-          <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                Kenelle kirjataan
-              </span>
-              {effectiveLifterId !== mainUser.id && (
-                <span className="text-[11px] font-semibold" style={{ color: 'var(--accent-text)' }}>
-                  Kirjataan kaverille
-                </span>
-              )}
-            </div>
-            <div
-              className={`grid gap-2 ${
-                sessionParticipants.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-              }`}
-            >
-              {sessionParticipants.map((p) => {
-                const isSelected = p.id === effectiveLifterId;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handleSelectLifter(p.id)}
-                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-bold transition ${
-                      isSelected ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
-                      style={{ backgroundColor: p.avatarColor }}
-                    >
-                      {p.name.slice(0, 1).toUpperCase()}
-                    </span>
-                    <span className="truncate">{p.name}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Exercise Picker (2-step: Body Group -> Exercise) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="session-exercise-select"
-                className="text-xs font-bold uppercase tracking-wider"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                Liike
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQuickAddExercise((v) => !v);
-                  setNewExerciseBodyGroup('');
-                  setNewExercisePerSide(false);
-                }}
-                className="text-xs font-bold"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                {showQuickAddExercise ? 'Peruuta' : '+ Uusi liike'}
-              </button>
-            </div>
-
-            <div
-              className="grid grid-cols-3 gap-1.5"
-              role="group"
-              aria-label="Liikeryhmä"
-            >
-              {EXERCISE_GROUP_OPTIONS.map((group) => {
-                const isSelected = selectedBodyGroup === group.id;
-                return (
-                  <button
-                    key={group.id}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handleSelectBodyGroup(group.id)}
-                    className={`rounded-xl py-2 text-xs font-bold transition ${
-                      isSelected ? 'bb-pill-active' : 'bb-pill-idle'
-                    }`}
-                  >
-                    {group.label}
-                  </button>
-                );
-              })}
-            </div>
-
+      <section className="flex flex-col gap-3" aria-label="Kirjaa sarja">
+        <div className="space-y-2">
+          <ExerciseGroupPicker
+            ariaLabel="Liikeryhmä"
+            value={selectedBodyGroup}
+            onSelect={handleSelectBodyGroup}
+          />
+          <div className="flex items-center gap-2">
             <GroupedExerciseSelector
               id="session-exercise-select"
               ariaLabel="Liike"
@@ -985,117 +809,94 @@ export function SessionTab() {
               selectedExerciseId={selectedExercise?.id ?? ''}
               onSelect={handleSelectExercise}
             />
+            <button
+              type="button"
+              onClick={() => {
+                setShowQuickAddExercise((v) => !v);
+                setNewExerciseBodyGroup('');
+                setNewExercisePerSide(false);
+              }}
+              aria-expanded={showQuickAddExercise}
+              className="shrink-0 rounded-xl px-2 text-sm font-bold text-highlight active:bg-tint"
+            >
+              {showQuickAddExercise ? 'Peruuta' : '+ Uusi liike'}
+            </button>
           </div>
+        </div>
 
-          {/* Quick Inline Add Exercise */}
-          {showQuickAddExercise && (
-            <div className="bb-subcard space-y-2.5 p-3">
-              <div className="text-xs font-bold">Lisää uusi liike</div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={newExerciseName}
-                  onChange={(e) => setNewExerciseName(e.target.value)}
-                  placeholder="esim. Pystypunnerrus"
-                  aria-label="Uuden liikkeen nimi"
-                  className="bb-input flex-1 px-3 py-2 text-sm"
-                />
-                <select
-                  value={newExerciseCategory}
-                  onChange={(e) => setNewExerciseCategory(e.target.value as ExerciseCategory)}
-                  aria-label="Uuden liikkeen tyyppi"
-                  className="bb-input px-3 py-2 text-sm"
-                >
-                  {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <span
-                  className="mb-1.5 block text-xs font-bold"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  Mihin ryhmään liike kuuluu?
-                </span>
-                <div
-                  className="grid grid-cols-3 gap-1.5"
-                  role="group"
-                  aria-label="Uuden liikkeen ryhmä"
-                >
-                  {EXERCISE_GROUP_OPTIONS.map((group) => {
-                    const active = newExerciseBodyGroup === group.id;
-                    return (
-                      <button
-                        key={group.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => setNewExerciseBodyGroup(group.id)}
-                        className={`rounded-xl py-2 text-xs font-bold transition ${
-                          active ? 'bb-pill-active' : 'bb-pill-idle'
-                        }`}
-                      >
-                        {group.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
-                  Toistot per puoli
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={newExercisePerSide}
-                  aria-label="Uuden liikkeen per puoli"
-                  onClick={() => setNewExercisePerSide((v) => !v)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                    newExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
-                  }`}
-                >
-                  {newExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
-                </button>
-              </div>
+        {showQuickAddExercise && (
+          <form className="bb-widget space-y-3 p-4" onSubmit={handleQuickCreateExercise}>
+            <h3 className="text-base font-bold">Lisää uusi liike</h3>
+            <div className="flex flex-col gap-2">
+              <input
+                type="text"
+                value={newExerciseName}
+                onChange={(e) => setNewExerciseName(e.target.value)}
+                placeholder="esim. Pystypunnerrus"
+                aria-label="Uuden liikkeen nimi"
+                className="bb-input flex-1 px-3 py-2 text-sm"
+              />
+              <select
+                value={newExerciseCategory}
+                onChange={(e) => setNewExerciseCategory(e.target.value as ExerciseCategory)}
+                aria-label="Uuden liikkeen tyyppi"
+                className="bb-input px-3 py-2 text-sm"
+              >
+                {EXERCISE_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <span className="mb-2 block text-sm text-secondary">Mihin ryhmään liike kuuluu?</span>
+              <ExerciseGroupPicker
+                ariaLabel="Uuden liikkeen ryhmä"
+                value={newExerciseBodyGroup}
+                onSelect={setNewExerciseBodyGroup}
+              />
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+                Toistot per puoli
+              </span>
               <button
                 type="button"
-                disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
-                onClick={handleQuickCreateExercise}
-                className="bb-btn-primary w-full py-2 text-xs"
+                role="switch"
+                aria-checked={newExercisePerSide}
+                aria-label="Uuden liikkeen per puoli"
+                onClick={() => setNewExercisePerSide((v) => !v)}
+                className={`rounded-xl px-3 py-2 text-xs font-bold transition ${
+                  newExercisePerSide ? 'bb-pill-active' : 'bb-pill-idle'
+                }`}
               >
-                Tallenna liike
+                {newExercisePerSide ? 'Per puoli: Päällä' : 'Per puoli: Pois'}
               </button>
             </div>
-          )}
+            <button
+              type="submit"
+              disabled={!newExerciseName.trim() || !newExerciseBodyGroup}
+              className="bb-btn-primary w-full py-3 text-sm"
+            >
+              Tallenna liike
+            </button>
+          </form>
+        )}
 
-          {/* Previous workout sets for selected lifter & exercise */}
+        <form onSubmit={handleAddSet} className="bb-logger flex flex-col">
           {previousWorkoutSets && selectedExercise && (
             <div
               data-testid="previous-exercise-sets"
-              className="bb-subcard space-y-1.5 px-3 py-2.5"
+              className="bb-previous-sets mb-3 space-y-1 border-l-2 border-subtle pl-3"
             >
-              <div className="flex items-center justify-between gap-2 text-[11px] font-bold">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  Edellinen treeni · {lifterMap.get(effectiveLifterId)?.name ?? ''}
-                </span>
-                <span style={{ color: 'var(--text-muted)' }}>
-                  {previousWorkoutSets.sessionDate}
-                </span>
+              <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                <span>Edellinen treeni · {lifterMap.get(effectiveLifterId)?.name ?? ''}</span>
+                <span className="shrink-0 tabular-nums">{previousWorkoutSets.sessionDate}</span>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {previousWorkoutSets.sets.map((prevSet) => (
-                  <span
-                    key={prevSet.id}
-                    className="rounded-lg px-2 py-0.5 text-xs font-bold tabular-nums"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      border: '1px solid var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
-                  >
+                  <span key={prevSet.id} className="text-sm font-bold text-secondary tabular-nums">
                     {prevSet.reps} × {formatSetLoad(prevSet, selectedExercise)}
                   </span>
                 ))}
@@ -1103,8 +904,11 @@ export function SessionTab() {
             </div>
           )}
 
-          {/* Side-by-Side Scrollable Vertical Wheel Sliders: Left = Reps, Right = Weight */}
-          <div className="grid grid-cols-2 gap-3" role="group" aria-label="Toistojen ja painon säätimet">
+          <div
+            className="bb-widget grid grid-cols-2 gap-3 p-3"
+            role="group"
+            aria-label="Toistojen ja painon säätimet"
+          >
             <VerticalDiscreteSlider
               id="set-reps-slider"
               label={
@@ -1141,50 +945,55 @@ export function SessionTab() {
             />
           </div>
 
-          {formError && (
-            <p
-              role="alert"
-              className="rounded-xl px-3 py-2 text-xs font-semibold"
-              style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
+          <div className="bb-logger-footer">
+            {formError && (
+              <p
+                role="alert"
+                className="mb-2 rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-sm text-danger"
+              >
+                {formError}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={!selectedExercise || !safeWeightStop}
+              className="bb-btn-primary flex w-full items-center gap-2 px-3 py-3 text-left text-sm min-[360px]:px-4 min-[360px]:py-4 min-[360px]:text-base"
             >
-              {formError}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={!selectedExercise}
-            className="bb-btn-primary flex w-full items-center justify-center gap-2 py-3.5 text-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span>
-              Lisää sarja ({lifterMap.get(effectiveLifterId)?.name ?? 'Treenaaja'})
-            </span>
-          </button>
+              <Plus
+                className="hidden size-5 shrink-0 min-[360px]:block"
+                strokeWidth={2.5}
+                aria-hidden="true"
+              />
+              <span className="min-w-0">
+                Lisää sarja ({lifterMap.get(effectiveLifterId)?.name ?? 'Treenaaja'})
+              </span>
+              {safeRepStop && safeWeightStop && (
+                <span className="ml-auto shrink-0 border-l border-current/25 pl-2 text-xs tabular-nums min-[360px]:pl-3 min-[360px]:text-sm">
+                  {safeRepStop.primaryLabel} × {safeWeightStop.primaryLabel}
+                </span>
+              )}
+            </button>
+          </div>
         </form>
       </section>
 
       {/* Live Session Feed */}
       <section className="bb-widget p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-            Treenin sarjat
-          </h3>
-          <span className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>
-            Reaaliaikainen
-          </span>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className="text-base font-bold">Treenin sarjat</h3>
+          <span className="text-xs text-muted">Reaaliaikainen</span>
         </div>
 
         {exerciseGroups.length === 0 ? (
-          <div className="bb-subcard flex flex-col items-center py-8 text-center">
-            <Dumbbell className="mb-2 h-6 w-6" style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm font-semibold">Ei vielä kirjattuja sarjoja</p>
-            <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-              Lisää ensimmäinen sarja yllä — kaikki treenissä mukana olevat näkevät sen heti.
+          <div className="flex flex-col items-center px-4 py-6 text-center">
+            <Dumbbell className="mb-2 size-6 text-muted" aria-hidden="true" />
+            <p className="text-sm font-bold">Ei vielä kirjattuja sarjoja</p>
+            <p className="mt-1 text-sm text-muted">
+              Lisää ensimmäinen sarja yllä. Treenikaverisi näkevät sen heti.
             </p>
           </div>
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y divide-subtle">
             {exerciseGroups.map((group) => {
               const ex = exerciseMap.get(group.exerciseId);
               const perLifterCounter = new Map<string, number>();
@@ -1194,114 +1003,100 @@ export function SessionTab() {
                 <div
                   key={group.exerciseId}
                   data-testid={`session-exercise-group-${group.exerciseId}`}
-                  className="bb-subcard p-3"
+                  className="py-1"
                 >
-                  <button
-                    type="button"
-                    aria-expanded={isGroupExpanded}
-                    onClick={() => toggleExerciseGroup(group.exerciseId)}
-                    className="flex w-full items-center justify-between gap-2 text-left transition hover:opacity-95"
-                  >
-                    <h4 className="text-sm font-extrabold">{ex?.name ?? 'Liike'}</h4>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[11px] font-bold"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {group.sets.length} {group.sets.length === 1 ? 'sarja' : 'sarjaa'}
+                  <h4 aria-label={ex?.name ?? 'Liike'}>
+                    <button
+                      type="button"
+                      aria-expanded={isGroupExpanded}
+                      onClick={() => toggleExerciseGroup(group.exerciseId)}
+                      className="flex w-full items-center justify-between gap-2 text-left transition hover:opacity-95"
+                    >
+                      <span className="text-sm font-bold">{ex?.name ?? 'Liike'}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs text-muted tabular-nums">
+                          {group.sets.length} {group.sets.length === 1 ? 'sarja' : 'sarjaa'}
+                        </span>
+                        <span style={{ color: 'var(--accent-text)' }}>
+                          {isGroupExpanded ? (
+                            <ChevronUp className="h-4 w-4" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4" />
+                          )}
+                        </span>
                       </span>
-                      <span style={{ color: 'var(--accent-text)' }}>
-                        {isGroupExpanded ? (
-                          <ChevronUp className="h-4 w-4" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4" />
-                        )}
-                      </span>
-                    </div>
-                  </button>
+                    </button>
+                  </h4>
 
                   {isGroupExpanded && (
-                    <div
-                      className="mt-2.5 space-y-2 border-t pt-2.5"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                    {group.sets.map((s) => {
-                      const setNum = (perLifterCounter.get(s.lifterId) ?? 0) + 1;
-                      perLifterCounter.set(s.lifterId, setNum);
-                      const lifter = lifterMap.get(s.lifterId);
-                      const logger = s.loggedBy ? lifterMap.get(s.loggedBy) : undefined;
-                      const isEditing = editingSetId === s.id;
+                    <div className="divide-y divide-subtle">
+                      {group.sets.map((s) => {
+                        const setNum = (perLifterCounter.get(s.lifterId) ?? 0) + 1;
+                        perLifterCounter.set(s.lifterId, setNum);
+                        const lifter = lifterMap.get(s.lifterId);
+                        const logger = s.loggedBy ? lifterMap.get(s.loggedBy) : undefined;
+                        const isEditing = editingSetId === s.id;
 
-                      if (isEditing && ex) {
-                        const isBwMode = isBodyweightModeCategory(ex.category);
-                        const editNeedsWeight = isBwMode
-                          ? editPullupMode === 'weighted'
-                          : true;
+                        if (isEditing && ex) {
+                          const isBwMode = isBodyweightModeCategory(ex.category);
+                          const editNeedsWeight = isBwMode ? editPullupMode === 'weighted' : true;
 
-                        return (
-                          <div
-                            key={s.id}
-                            className="rounded-xl border p-2.5 space-y-2"
-                            style={{
-                              backgroundColor: 'var(--bg-surface)',
-                              borderColor: 'var(--accent-border)',
-                            }}
-                          >
-                            {isBwMode && (
-                              <div className="grid grid-cols-3 gap-1.5">
-                                {(
-                                  [
-                                    { id: 'assisted', label: 'Kuminauha' },
-                                    { id: 'bodyweight', label: 'Kehonpaino' },
-                                    { id: 'weighted', label: '+kg' },
-                                  ] as const
-                                ).map((m) => (
-                                  <button
-                                    key={m.id}
-                                    type="button"
-                                    onClick={() => setEditPullupMode(m.id)}
-                                    className={`rounded-lg py-1 text-[11px] font-bold ${
-                                      editPullupMode === m.id ? 'bb-pill-active' : 'bb-pill-idle'
-                                    }`}
-                                  >
-                                    {m.label}
-                                  </button>
-                                ))}
-                              </div>
-                            )}
-                            <div className="flex items-center gap-2">
-                              {editNeedsWeight && (
-                                <input
-                                  type="number"
-                                  min="0"
-                                  step="0.5"
-                                  aria-label="Muokkaa painoa (kg)"
-                                  value={editWeightInput}
-                                  onChange={(e) => setEditWeightInput(e.target.value)}
-                                  className="bb-input w-24 px-2.5 py-1.5 text-xs font-bold"
-                                />
+                          return (
+                            <div key={s.id} className="space-y-3 py-3">
+                              {isBwMode && (
+                                <div className="bb-segments">
+                                  {(
+                                    [
+                                      { id: 'assisted', label: 'Kuminauha' },
+                                      { id: 'bodyweight', label: 'Kehonpaino' },
+                                      { id: 'weighted', label: '+kg' },
+                                    ] as const
+                                  ).map((m) => (
+                                    <button
+                                      key={m.id}
+                                      type="button"
+                                      onClick={() => setEditPullupMode(m.id)}
+                                      aria-pressed={editPullupMode === m.id}
+                                    >
+                                      {m.label}
+                                    </button>
+                                  ))}
+                                </div>
                               )}
-                              <input
-                                type="number"
-                                min="1"
-                                max="20"
-                                aria-label="Muokkaa toistoja"
-                                value={editRepsInput}
-                                onChange={(e) => setEditRepsInput(e.target.value)}
-                                className="bb-input w-20 px-2.5 py-1.5 text-xs font-bold"
-                              />
-                              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                                toistoa
-                              </span>
-                              <div className="ml-auto flex items-center gap-1">
+                              <div className="flex items-end gap-2 text-xs font-bold text-secondary">
+                                {editNeedsWeight && (
+                                  <label className="min-w-0 flex-1">
+                                    Paino (kg)
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      step="0.5"
+                                      aria-label="Muokkaa painoa (kg)"
+                                      value={editWeightInput}
+                                      onChange={(e) => setEditWeightInput(e.target.value)}
+                                      className="bb-input mt-1 w-full px-3 py-2"
+                                    />
+                                  </label>
+                                )}
+                                <label className="min-w-0 flex-1">
+                                  Toistot
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    max="20"
+                                    aria-label="Muokkaa toistoja"
+                                    value={editRepsInput}
+                                    onChange={(e) => setEditRepsInput(e.target.value)}
+                                    className="bb-input mt-1 w-full px-3 py-2"
+                                  />
+                                </label>
+                              </div>
+                              <div className="grid grid-cols-2 gap-2">
                                 <button
                                   type="button"
                                   onClick={() => saveEditSet(s)}
                                   aria-label="Tallenna sarjan muutokset"
-                                  className="bb-btn-primary px-2.5 py-1.5 text-xs"
+                                  className="bb-btn-primary px-3 py-2 text-xs"
                                 >
                                   Tallenna
                                 </button>
@@ -1309,71 +1104,45 @@ export function SessionTab() {
                                   type="button"
                                   onClick={() => setEditingSetId(null)}
                                   aria-label="Peruuta sarjan muokkaus"
-                                  className="bb-pill-idle rounded-lg px-2 py-1.5 text-xs"
+                                  className="bb-pill-idle rounded-lg px-2 py-2 text-xs"
                                 >
                                   Peruuta
                                 </button>
                               </div>
                             </div>
-                          </div>
-                        );
-                      }
+                          );
+                        }
 
-                      return (
-                        <div
-                          key={s.id}
-                          className="flex items-center justify-between gap-2 rounded-xl px-3 py-2"
-                          style={{ backgroundColor: 'var(--bg-surface)' }}
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-extrabold text-white"
-                              style={{ backgroundColor: lifter?.avatarColor ?? '#64748b' }}
-                            >
-                              {lifter?.name.slice(0, 1).toUpperCase() ?? '?'}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                                <span className="font-bold">{lifter?.name ?? 'Tuntematon'}</span>
-                                <span style={{ color: 'var(--text-muted)' }}>Sarja #{setNum}</span>
-                                {logger && logger.id !== s.lifterId && (
-                                  <span
-                                    className="text-[10px]"
-                                    style={{ color: 'var(--text-muted)' }}
-                                  >
-                                    (kirjasi {logger.name})
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-sm font-extrabold" style={{ color: 'var(--accent-text)' }}>
-                                {formatSetLoad(s, ex)} × {s.reps} {s.reps === 1 ? 'toisto' : 'toistoa'}
-                              </div>
+                        return (
+                          <WorkoutSetRow
+                            key={s.id}
+                            set={s}
+                            number={setNum}
+                            lifter={lifter}
+                            logger={logger}
+                            exercise={ex}
+                          >
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => beginEditSet(s)}
+                                aria-label={`Muokkaa treenaajan ${lifter?.name ?? ''} sarjaa ${setNum}`}
+                                className="bb-icon-button"
+                              >
+                                <Pencil className="size-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void store.deleteSet(s.id)}
+                                aria-label={`Poista treenaajan ${lifter?.name ?? ''} sarja ${setNum}`}
+                                className="bb-icon-button"
+                              >
+                                <Trash2 className="size-4 text-danger" />
+                              </button>
                             </div>
-                          </div>
-
-                          <div className="flex shrink-0 items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => beginEditSet(s)}
-                              aria-label={`Muokkaa treenaajan ${lifter?.name ?? ''} sarjaa ${setNum}`}
-                              className="rounded-lg p-1.5 transition hover:opacity-80"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void store.deleteSet(s.id)}
-                              aria-label={`Poista treenaajan ${lifter?.name ?? ''} sarja ${setNum}`}
-                              className="rounded-lg p-1.5 transition hover:opacity-80"
-                              style={{ color: 'var(--danger)' }}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
+                          </WorkoutSetRow>
+                        );
+                      })}
                     </div>
                   )}
                 </div>

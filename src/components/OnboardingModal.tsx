@@ -1,5 +1,7 @@
-import { Dumbbell, Lock, UserCheck } from 'lucide-react';
+import { ChevronRight, Dumbbell, Lock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { LifterAvatar } from './LifterAvatar';
+import { ModalOverlay } from './ModalOverlay';
 
 export function OnboardingModal() {
   const { snapshot, mainUser, requestSwitchMainUser } = useApp();
@@ -7,77 +9,45 @@ export function OnboardingModal() {
   if (mainUser) return null;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="onboarding-title"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
-    >
+    <ModalOverlay aria-labelledby="onboarding-title" className="z-40">
       <div className="bb-widget w-full max-w-sm p-6">
-        <div className="mb-5 flex flex-col items-center text-center">
-          <div
-            className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl"
-            style={{
-              backgroundColor: 'var(--accent-soft)',
-              border: '1.5px solid var(--accent-border)',
-              color: 'var(--accent-text)',
-            }}
-          >
-            <Dumbbell className="h-6 w-6" />
+        <div className="mb-6">
+          <div className="mb-6 flex items-center gap-2 text-base font-bold tracking-tight">
+            <Dumbbell className="size-6 text-highlight" aria-hidden="true" strokeWidth={2.5} />
+            Barbell Buddy
           </div>
-          <h2 id="onboarding-title" className="text-xl font-extrabold">
+          <h2 id="onboarding-title" className="text-display font-bold text-balance">
             Kuka käyttää tätä puhelinta?
           </h2>
-          <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-            Valitse laitteen pääkäyttäjä. Voit vaihtaa käyttäjää milloin tahansa Asetuksissa.
+          <p className="mt-2 text-sm text-secondary">
+            Valitse pääkäyttäjä. Voit vaihtaa käyttäjää myöhemmin asetuksissa.
           </p>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {snapshot.lifters.map((lifter) => (
             <button
               key={lifter.id}
               type="button"
               onClick={() => requestSwitchMainUser(lifter)}
-              className="bb-subcard flex w-full items-center justify-between px-4 py-3.5 text-left transition hover:opacity-95 active:scale-[0.99]"
+              className="bb-subcard flex w-full items-center gap-3 p-3 text-left transition active:scale-[0.99]"
             >
-              <div className="flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="flex h-9 w-9 items-center justify-center rounded-full text-sm font-extrabold text-white"
-                  style={{ backgroundColor: lifter.avatarColor }}
-                >
-                  {lifter.name.slice(0, 1).toUpperCase()}
-                </span>
-                <div>
-                  <div className="flex items-center gap-1.5 text-sm font-bold">
-                    <span>{lifter.name}</span>
-                    {lifter.isAdmin && (
-                      <span
-                        className="rounded-full px-2 py-0.5 text-[10px] font-bold"
-                        style={{
-                          backgroundColor: 'var(--accent-soft)',
-                          color: 'var(--accent-text)',
-                        }}
-                      >
-                        Ylläpitäjä
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {lifter.isAdmin ? 'PIN-koodi vaaditaan' : 'Jatka napauttamalla'}
-                  </div>
-                </div>
-              </div>
+              <LifterAvatar lifter={lifter} size="size-10" />
+              <span className="min-w-0 flex-1">
+                <span className="text-base font-bold">{lifter.name}</span>
+                {lifter.isAdmin && (
+                  <span className="block text-xs text-muted">Ylläpitäjä · PIN-koodi vaaditaan</span>
+                )}
+              </span>
               {lifter.isAdmin ? (
-                <Lock className="h-4 w-4" style={{ color: 'var(--text-muted)' }} />
+                <Lock className="size-4 shrink-0 text-muted" aria-hidden="true" />
               ) : (
-                <UserCheck className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
+                <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden="true" />
               )}
             </button>
           ))}
         </div>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }

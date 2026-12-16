@@ -12,6 +12,7 @@
 - **100 % suomenkielinen käyttöliittymä & vaihtuvat treenilauseet**:
   - Koko sovellus on suomeksi (`Treeni`, `Historia`, `Kehitys`, `Asetukset`) ja tukee myös aiemmin luotuja englanninkielisiä Supabase-liikerivejä automaattisesti.
   - Aloitusnäkymässä vaihtuu 22 motivoivaa suomenkielistä treenilausetta (mukaan lukien käyttäjän nimellä personoidut tervehdykset).
+  - **Tällä viikolla** näyttää pääkäyttäjän treenipäivät maanantaista sunnuntaihin. Rengas merkitsee kuluvaa päivää ja ✓ treenipäivää. Useampi saman päivän treeni lasketaan yhdeksi treenipäiväksi.
 - **Starter & Custom Exercises with Dual Vertical Sliders**:
   - **Left Vertical Slider**: **Toistot** (`1`–`20`) with smooth wheel scrolling and `+` / `−` precision steppers.
   - **Right Vertical Slider**: Exercise-tailored discrete weight stops — **Leuanveto** (`Kuminauha`, `Kehonpaino`, `+2.5` to `+30 kg`, never negative weight), **Penkkipunnerrus** (`20`–`120 kg` by `2.5`), **Kyykky** (`20`–`150 kg` by `2.5`), **Maastaveto** (`25`–`180 kg` by `2.5`), **Käsipaino (x2) / Vinopenkki käsipainoilla** (`Paino (x2)`, `8, 9, 10, 12, …, 40 kg`), **Käsipaino (x1)** (`Paino`, `1, 2, …, 10, 12, …, 40 kg`), and **Laite / Talja** (`2.5`–`120 kg` by `2.5`).
@@ -20,7 +21,7 @@
   - Tap **Uusi treeni** and select who is lifting together. Only selected participants can log or edit sets in that session—allowing other lifters to run separate sessions on the very same day—while non-participants can follow ongoing workouts live in read-only mode (**Käynnissä nyt**) inside the **Treeni** tab.
   - Tap **Lopeta treeni** when finished, or let Barbell Buddy **auto-save and finalize the session at `23:59`** local time automatically (completed sessions then move to **Historia**).
 - **4-Tab Mobile Experience**:
-  1. **Treeni**: Start a session, switch between session partners in 1 tap, log/edit sets live, and watch friends' ongoing workouts in real-time read-only mode.
+  1. **Treeni**: Start a session, switch between partners in one tap, and log or edit sets live. **Lisää sarja** shows the selected lifter, reps and load. It stays above the tabs while adjusting the wheels and scrolls away when you reach the set list. Friends' other workouts remain read-only.
   2. **Historia**: Browse all previous sessions, tap any session to inspect every exercise, set, rep, and weight, or delete sessions from history with an `"Oletko varma?"` confirmation.
   3. **Kehitys**: Multi-lifter SVG progression charts (Top Weight, Estimated 1RM, and Pull-up mode breakdowns) + Personal Record cards.
   4. **Asetukset**: Switch Main User, customize themes & secondary widget border colors, manage users and exercises (**Joel** can rename exercises across all sessions), and restore deleted sessions (**Poistetut treenit**, visible to **Joel** at the bottom of Settings).

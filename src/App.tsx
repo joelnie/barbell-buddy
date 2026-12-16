@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { Dumbbell } from 'lucide-react';
 import { AdminUnlockModal } from './components/AdminUnlockModal';
 import { BottomNav } from './components/BottomNav';
 import { CrewAuthScreen } from './components/CrewAuthScreen';
@@ -44,7 +45,11 @@ function AppShell() {
 
   if (!isReady) {
     return (
-      <div className="flex min-h-dvh items-center justify-center p-6 text-sm font-semibold">
+      <div
+        role="status"
+        className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6 text-sm text-muted"
+      >
+        <Dumbbell aria-hidden="true" className="size-8 animate-pulse text-highlight" />
         Ladataan Barbell Buddya…
       </div>
     );
@@ -58,7 +63,7 @@ function AppShell() {
     <div className="flex min-h-dvh flex-col">
       <Header onSelectTab={handleSelectTab} />
 
-      <main className="bb-safe-main mx-auto w-full max-w-lg flex-1 px-4 pt-4">
+      <main className="bb-safe-main mx-auto w-full max-w-lg flex-1 px-4 pt-3">
         {activeTab === 'session' && <SessionTab />}
         {activeTab === 'history' && <HistoryTab />}
         {activeTab === 'progress' && <ProgressTab />}

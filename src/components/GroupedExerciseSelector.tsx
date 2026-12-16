@@ -1,11 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, X } from 'lucide-react';
-import {
-  buildExerciseMenuEntries,
-  type ExerciseMenuEntry,
-} from '../lib/exerciseGrouping';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { buildExerciseMenuEntries, type ExerciseMenuEntry } from '../lib/exerciseGrouping';
 import type { Exercise } from '../types/models';
+import { ModalOverlay } from './ModalOverlay';
+
+function SelectionMark({ selected }: { selected: boolean }) {
+  return (
+    <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
+      {selected && <Check className="bb-menu-check-pop size-5" strokeWidth={3} />}
+    </span>
+  );
+}
 
 interface GroupedExerciseSelectorProps {
   id: string;
@@ -192,85 +198,50 @@ export function GroupedExerciseSelector({
         : '';
 
   const menuOverlay = isOpen ? (
-    <div
+    <ModalOverlay
       aria-hidden={isClosing || undefined}
-      className={`fixed inset-0 z-50 flex items-center justify-center p-4 ${
-        isClosing
-          ? 'pointer-events-none bb-menu-backdrop-out'
-          : 'bb-menu-backdrop-in'
+      aria-label={isClosing ? undefined : (activeGroup?.baseName ?? ariaLabel)}
+      className={`z-50 ${
+        isClosing ? 'pointer-events-none bb-menu-backdrop-out' : 'bb-menu-backdrop-in'
       }`}
-      style={{
-        backgroundColor: 'rgba(6, 10, 18, 0.5)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        touchAction: 'none',
-        overscrollBehavior: 'none',
-      }}
+      onDismiss={activeGroup ? handleBackToRoot : closeMenu}
       onClick={closeMenu}
     >
       <div
-        role={isClosing ? undefined : 'dialog'}
-        aria-modal={isClosing ? undefined : true}
-        aria-label={isClosing ? undefined : activeGroup ? activeGroup.baseName : ariaLabel}
         onClick={(e) => e.stopPropagation()}
-        className={`flex max-h-[76dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl ${
+        className={`flex max-h-[80dvh] w-full max-w-sm flex-col overflow-hidden rounded-3xl bg-surface ${
           isClosing ? 'bb-menu-sheet-out' : 'bb-menu-sheet-in'
         }`}
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          border: '1.5px solid var(--accent-border)',
-          boxShadow:
-            '0 24px 56px -12px rgba(0, 0, 0, 0.45), var(--accent-glow)',
-          touchAction: 'none',
-        }}
       >
         {activeGroup ? (
-          <div key={`group-${activeGroup.key}`} className={`flex min-h-0 flex-1 flex-col ${stepAnimationClass}`}>
-            <div
-              className="flex items-center justify-between gap-2 px-3.5 py-3"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderBottom: '1px solid var(--accent-border)',
-              }}
-            >
+          <div
+            key={`group-${activeGroup.key}`}
+            className={`flex min-h-0 flex-1 flex-col ${stepAnimationClass}`}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-subtle p-2">
               <button
                 type="button"
                 onClick={handleBackToRoot}
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold transition-transform duration-150 active:scale-90"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--accent-text)',
-                  border: '1px solid var(--accent-border)',
-                }}
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl px-2 text-sm font-bold text-highlight active:bg-tint"
               >
-                <ChevronLeft className="h-3.5 w-3.5" />
+                <ChevronLeft className="size-4" />
                 <span>Takaisin</span>
               </button>
-              <span
-                className="truncate text-sm font-extrabold tracking-tight"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                {activeGroup.baseName}
-              </span>
+              <span className="truncate text-base font-bold">{activeGroup.baseName}</span>
               <button
                 type="button"
                 aria-label="Sulje"
                 onClick={closeMenu}
-                className="flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--accent-text)',
-                  border: '1px solid var(--accent-border)',
-                }}
+                className="bb-icon-button"
               >
-                <X className="h-4 w-4" />
+                <X className="size-5" />
               </button>
             </div>
 
             <div
               role={isClosing ? undefined : 'listbox'}
               aria-label={isClosing ? undefined : `${activeGroup.baseName} vaihtoehdot`}
-              className="bb-menu-scroll min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2.5"
+              className="bb-menu-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
             >
               {activeGroup.variants.map((variant) => {
                 const isSelected =
@@ -284,39 +255,10 @@ export function GroupedExerciseSelector({
                     role="option"
                     aria-selected={isSelected}
                     onClick={() => handleChooseExercise(variant.exercise.id)}
-                    className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3.5 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
-                    style={
-                      isSelected
-                        ? {
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent-text)',
-                            border: '1.5px solid var(--accent-border)',
-                          }
-                        : {
-                            backgroundColor: 'var(--bg-elevated)',
-                            color: 'var(--text-primary)',
-                            border: '1.5px solid transparent',
-                          }
-                    }
+                    className="bb-exercise-option"
                   >
-                    <span
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                      style={
-                        isSelected
-                          ? {
-                              backgroundColor: 'var(--accent)',
-                              color: 'var(--accent-on-fill)',
-                            }
-                          : {
-                              border: '1.5px solid var(--border-subtle)',
-                            }
-                      }
-                    >
-                      {isSelected && (
-                        <Check className="bb-menu-check-pop h-3.5 w-3.5 stroke-[3]" />
-                      )}
-                    </span>
-                    <span className="flex-1 truncate">{variant.label}</span>
+                    <SelectionMark selected={isSelected} />
+                    <span className="min-w-0 flex-1">{variant.label}</span>
                   </button>
                 );
               })}
@@ -324,31 +266,15 @@ export function GroupedExerciseSelector({
           </div>
         ) : (
           <div key="root-list" className={`flex min-h-0 flex-1 flex-col ${stepAnimationClass}`}>
-            <div
-              className="flex items-center justify-between gap-2 px-4 py-3"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderBottom: '1px solid var(--accent-border)',
-              }}
-            >
-              <span
-                className="text-xs font-extrabold uppercase tracking-wider"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                Valitse liike
-              </span>
+            <div className="flex items-center justify-between gap-2 border-b border-subtle p-2 pl-5">
+              <span className="text-base font-bold">Valitse liike</span>
               <button
                 type="button"
                 aria-label="Sulje"
                 onClick={closeMenu}
-                className="flex h-7 w-7 items-center justify-center rounded-full transition-transform duration-150 active:scale-90"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  color: 'var(--accent-text)',
-                  border: '1px solid var(--accent-border)',
-                }}
+                className="bb-icon-button"
               >
-                <X className="h-4 w-4" />
+                <X className="size-5" />
               </button>
             </div>
 
@@ -356,7 +282,7 @@ export function GroupedExerciseSelector({
               ref={rootListScrollRef}
               role={isClosing ? undefined : 'listbox'}
               aria-label={isClosing ? undefined : ariaLabel}
-              className="bb-menu-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-2.5"
+              className="bb-menu-scroll min-h-0 flex-1 space-y-1 overflow-y-auto p-2"
             >
               {entries.map((entry) => {
                 if (entry.kind === 'single') {
@@ -371,37 +297,10 @@ export function GroupedExerciseSelector({
                       role="option"
                       aria-selected={isSelected}
                       onClick={() => handleChooseExercise(entry.exercise.id)}
-                      className="flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
-                      style={
-                        isSelected
-                          ? {
-                              backgroundColor: 'var(--accent-soft)',
-                              color: 'var(--accent-text)',
-                              border: '1.5px solid var(--accent-border)',
-                            }
-                          : {
-                              backgroundColor: 'transparent',
-                              color: 'var(--text-primary)',
-                              border: '1.5px solid transparent',
-                            }
-                      }
+                      className="bb-exercise-option"
                     >
-                      <span
-                        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                        style={
-                          isSelected
-                            ? {
-                                backgroundColor: 'var(--accent)',
-                                color: 'var(--accent-on-fill)',
-                              }
-                            : undefined
-                        }
-                      >
-                        {isSelected && (
-                          <Check className="bb-menu-check-pop h-3.5 w-3.5 stroke-[3]" />
-                        )}
-                      </span>
-                      <span className="flex-1 truncate">{entry.baseName}</span>
+                      <SelectionMark selected={isSelected} />
+                      <span className="min-w-0 flex-1">{entry.baseName}</span>
                     </button>
                   );
                 }
@@ -419,73 +318,17 @@ export function GroupedExerciseSelector({
                     aria-selected={isGroupSelected}
                     aria-haspopup="listbox"
                     onClick={() => handleOpenGroup(entry.key)}
-                    className="group flex w-full items-center gap-3 rounded-2xl px-3.5 py-3 text-left text-[15px] font-semibold transition-all duration-150 active:scale-[0.96]"
-                    style={
-                      isGroupSelected
-                        ? {
-                            backgroundColor: 'var(--accent-soft)',
-                            color: 'var(--accent-text)',
-                            border: '1.5px solid var(--accent-border)',
-                          }
-                        : {
-                            backgroundColor: 'transparent',
-                            color: 'var(--text-primary)',
-                            border: '1.5px solid transparent',
-                          }
-                    }
+                    className="bb-exercise-option"
                   >
+                    <SelectionMark selected={isGroupSelected} />
+                    <span className="min-w-0 flex-1">{entry.baseName}</span>
                     <span
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full"
-                      style={
-                        isGroupSelected
-                          ? {
-                              backgroundColor: 'var(--accent)',
-                              color: 'var(--accent-on-fill)',
-                            }
-                          : undefined
-                      }
-                    >
-                      {isGroupSelected && (
-                        <Check className="bb-menu-check-pop h-3.5 w-3.5 stroke-[3]" />
-                      )}
-                    </span>
-                    <span className="flex-1 truncate">{entry.baseName}</span>
-                    {activeVariant ? (
-                      <span
-                        aria-hidden="true"
-                        className="rounded-full px-2 py-0.5 text-[11px] font-bold"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          color: 'var(--accent-text)',
-                          border: '1px solid var(--accent-border)',
-                        }}
-                      >
-                        {activeVariant.label}
-                      </span>
-                    ) : (
-                      <span
-                        aria-hidden="true"
-                        className="rounded-full px-2 py-0.5 text-[11px] font-bold"
-                        style={{
-                          backgroundColor: 'var(--bg-elevated)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {entry.variants.length}
-                      </span>
-                    )}
-                    <span
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-transform duration-150 group-active:translate-x-0.5"
-                      style={{
-                        backgroundColor: isGroupSelected
-                          ? 'var(--bg-surface)'
-                          : 'var(--bg-elevated)',
-                        color: isGroupSelected ? 'var(--accent-text)' : 'var(--text-muted)',
-                      }}
                       aria-hidden="true"
+                      className="max-w-1/3 rounded-lg bg-elevated px-2 py-1 text-xs text-secondary"
                     >
-                      <ChevronRight className="h-3.5 w-3.5" />
+                      {activeVariant?.label ?? entry.variants.length}
                     </span>
+                    <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
                   </button>
                 );
               })}
@@ -493,7 +336,7 @@ export function GroupedExerciseSelector({
           </div>
         )}
       </div>
-    </div>
+    </ModalOverlay>
   ) : null;
 
   return (
@@ -507,16 +350,12 @@ export function GroupedExerciseSelector({
         disabled={isDisabled}
         data-selected-exercise-id={selectedExercise?.id ?? ''}
         onClick={openMenu}
-        className={`bb-input flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm font-bold transition-transform duration-150 active:scale-[0.97] disabled:opacity-60 ${
+        className={`bb-input flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-base font-bold transition-transform active:scale-[0.98] disabled:opacity-60 ${
           triggerPulseKey > 0 ? 'bb-trigger-selected' : ''
         }`}
       >
-        <span className="truncate">{selectedExercise?.name ?? emptyLabel}</span>
-        <ChevronsUpDown
-          className="h-4 w-4 shrink-0"
-          style={{ color: 'var(--text-muted)' }}
-          aria-hidden="true"
-        />
+        <span className="min-w-0">{selectedExercise?.name ?? emptyLabel}</span>
+        <ChevronDown className="size-4 shrink-0 text-muted" aria-hidden="true" />
       </button>
 
       {menuOverlay && createPortal(menuOverlay, document.body)}

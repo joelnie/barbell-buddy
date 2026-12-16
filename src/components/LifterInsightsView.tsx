@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, CalendarDays, Flame, TrendingUp } from 'lucide-react';
-import { getExerciseGroupLabel } from '../lib/finnish';
+import { getExerciseGroupLabel, WEEKDAY_HEADERS } from '../lib/finnish';
 import {
   computeLifterInsights,
   formatWeightNumber,
@@ -21,13 +21,11 @@ const WORKOUT_FOCUS_META: Record<
   Exclude<WorkoutDayFocus, 'none'>,
   { label: string; color: string; textColor: string }
 > = {
-  upper: { label: 'Yläkroppa', color: '#0284c7', textColor: '#ffffff' },
-  lower: { label: 'Alakroppa', color: '#ea580c', textColor: '#ffffff' },
+  upper: { label: 'Yläkroppa', color: '#0284c7', textColor: '#090d16' },
+  lower: { label: 'Alakroppa', color: '#ea580c', textColor: '#090d16' },
   core: { label: 'Keskikroppa', color: '#9333ea', textColor: '#ffffff' },
-  full_body: { label: 'Koko kroppa', color: '#16a34a', textColor: '#ffffff' },
+  full_body: { label: 'Koko kroppa', color: '#16a34a', textColor: '#090d16' },
 };
-
-const WEEKDAY_HEADERS = ['Ma', 'Ti', 'Ke', 'To', 'Pe', 'La', 'Su'] as const;
 
 interface LifterInsightsViewProps {
   lifters: Lifter[];
@@ -83,30 +81,24 @@ export function LifterInsightsView({
   const bPadBottom = 26;
   const bPlotW = barChartW - bPadLeft - bPadRight;
   const bPlotH = barChartH - bPadTop - bPadBottom;
-  const maxWeekTotal = Math.max(
-    4,
-    ...insights.weeklyBodyGroupSets.map((w) => w.total),
-  );
+  const maxWeekTotal = Math.max(4, ...insights.weeklyBodyGroupSets.map((w) => w.total));
   const yMaxBars = Math.ceil(maxWeekTotal / 5) * 5;
   const weekCount = Math.max(1, insights.weeklyBodyGroupSets.length);
   const slotW = bPlotW / weekCount;
   const barW = Math.min(24, slotW * 0.62);
 
   const totalBgSets = insights.bodyGroupTotals.total;
-  const pct = (count: number) =>
-    totalBgSets > 0 ? Math.round((count / totalBgSets) * 100) : 0;
+  const pct = (count: number) => (totalBgSets > 0 ? Math.round((count / totalBgSets) * 100) : 0);
 
   return (
     <div className="space-y-4">
       {/* Lifter Selector */}
-      <section className="bb-widget space-y-3 p-4">
+      <section className="space-y-4">
         <div
-          className="text-xs font-bold uppercase tracking-wider"
-          style={{ color: 'var(--text-muted)' }}
+          className="grid grid-cols-2 gap-1 min-[360px]:flex min-[360px]:flex-wrap"
+          role="group"
+          aria-label="Valitse treenaaja"
         >
-          Valitse treenaaja
-        </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Valitse treenaaja">
           {lifters.map((lifter) => {
             const active = lifter.id === selectedLifter.id;
             return (
@@ -119,8 +111,8 @@ export function LifterInsightsView({
                   setSelectedDay(null);
                   setSelectedWeek(null);
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                  active ? 'bb-pill-active' : 'bb-pill-idle opacity-75'
+                className={`inline-flex flex-auto items-center justify-center gap-2 rounded-xl px-2 text-xs font-bold transition-colors ${
+                  active ? 'bb-pill-active' : 'bb-pill-idle'
                 }`}
               >
                 <span
@@ -133,90 +125,53 @@ export function LifterInsightsView({
           })}
         </div>
 
-        {/* Quick KPI Row */}
-        <div className="grid grid-cols-4 gap-2 pt-1">
-          <div className="bb-subcard px-2 py-2.5 text-center">
-            <div className="text-base font-extrabold" style={{ color: 'var(--accent-text)' }}>
-              {insights.totalSessions}
+        <dl className="grid grid-cols-2 gap-y-4 py-2 text-center min-[360px]:grid-cols-4">
+          {[
+            { label: 'Treenit', value: insights.totalSessions },
+            { label: 'Viim. 30 pv', value: insights.sessionsLast30Days },
+            { label: 'Putki (vk)', value: insights.currentWeekStreak, streak: true },
+            { label: 'Sarjat', value: insights.totalSets },
+          ].map(({ label, value, streak }) => (
+            <div key={label} className="flex flex-col-reverse items-center gap-1">
+              <dt className="text-xs text-muted">{label}</dt>
+              <dd className="flex items-center gap-1 text-display font-bold tabular-nums">
+                {streak && value > 0 && (
+                  <Flame className="size-4 text-highlight" aria-hidden="true" />
+                )}
+                {value}
+              </dd>
             </div>
-            <div className="text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Treenit
-            </div>
-          </div>
-          <div className="bb-subcard px-2 py-2.5 text-center">
-            <div className="text-base font-extrabold" style={{ color: 'var(--accent-text)' }}>
-              {insights.sessionsLast30Days}
-            </div>
-            <div className="text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Viim. 30 pv
-            </div>
-          </div>
-          <div className="bb-subcard px-2 py-2.5 text-center">
-            <div className="flex items-center justify-center gap-0.5 text-base font-extrabold" style={{ color: 'var(--accent-text)' }}>
-              {insights.currentWeekStreak > 0 && <Flame className="h-3.5 w-3.5" />}
-              <span>{insights.currentWeekStreak}</span>
-            </div>
-            <div className="text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Putki (vk)
-            </div>
-          </div>
-          <div className="bb-subcard px-2 py-2.5 text-center">
-            <div className="text-base font-extrabold" style={{ color: 'var(--accent-text)' }}>
-              {insights.totalSets}
-            </div>
-            <div className="text-[10px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-              Sarjat
-            </div>
-          </div>
-        </div>
+          ))}
+        </dl>
       </section>
 
       {/* 4-Week Workout Activity Calendar */}
-      <section className="bb-widget p-4" data-testid="consistency-heatmap">
-        <div className="mb-3 flex items-center justify-between">
+      <section className="bb-widget bb-calendar py-4" data-testid="consistency-heatmap">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-1 px-4">
           <div className="flex items-center gap-2">
             <CalendarDays className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Treeniaktiivisuus</h3>
+            <h3 className="text-base font-bold">Treeniaktiivisuus</h3>
           </div>
-          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-            Napauta päivää
-          </span>
+          <span className="text-xs text-muted">Napauta päivää</span>
         </div>
 
-        <div className="space-y-1.5">
+        <div className="text-center text-xs text-muted">
           {/* X-axis: Weekdays */}
-          <div className="grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] items-center gap-1.5">
-            <span className="text-[10px] font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
-              Vko
-            </span>
+          <div className="bb-week mb-1">
+            <span>Vko</span>
             {WEEKDAY_HEADERS.map((dayName) => (
-              <div
-                key={dayName}
-                className="text-center text-[10px] font-bold"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {dayName}
-              </div>
+              <span key={dayName}>{dayName}</span>
             ))}
           </div>
 
           {/* Y-axis: Weeks (oldest -> current week) */}
           {insights.heatmapWeeks.map((week) => (
-            <div
-              key={week.weekStart}
-              className="grid grid-cols-[2.75rem_repeat(7,minmax(0,1fr))] items-center gap-1.5"
-            >
-              <span
-                className="text-[10px] font-bold tabular-nums"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                vk {week.isoWeek}
-              </span>
+            <div key={week.weekStart} className="bb-week tabular-nums">
+              <span>{week.isoWeek}</span>
 
               {week.days.map((day) => {
                 const isSelected = selectedDay?.date === day.date;
-                const focusMeta =
-                  day.focus !== 'none' ? WORKOUT_FOCUS_META[day.focus] : null;
+                const focusMeta = day.focus !== 'none' ? WORKOUT_FOCUS_META[day.focus] : null;
                 const dateLabel = String(day.dayOfMonth);
 
                 return (
@@ -224,25 +179,29 @@ export function LifterInsightsView({
                     key={day.date}
                     type="button"
                     disabled={day.isFuture}
+                    aria-pressed={isSelected}
+                    aria-current={day.isToday ? 'date' : undefined}
                     data-focus={day.focus}
                     aria-label={`${day.date}: ${
                       focusMeta ? `${focusMeta.label}, ` : ''
                     }${day.setsCount} sarjaa`}
-                    onClick={() =>
-                      setSelectedDay((prev) => (prev?.date === day.date ? null : day))
-                    }
-                    className="flex h-9 w-full items-center justify-center rounded-lg text-[11px] font-bold tabular-nums transition disabled:opacity-30"
-                    style={{
-                      backgroundColor: focusMeta ? focusMeta.color : 'var(--bg-input)',
-                      color: focusMeta ? focusMeta.textColor : 'var(--text-muted)',
-                      border: isSelected
-                        ? '2px solid var(--text-primary)'
-                        : day.isToday
-                          ? '2px solid var(--accent)'
-                          : '1px solid var(--border-subtle)',
-                    }}
+                    onClick={() => setSelectedDay((prev) => (prev?.date === day.date ? null : day))}
+                    className="grid place-items-center rounded-xl text-sm font-bold disabled:opacity-40"
                   >
-                    {dateLabel}
+                    <span
+                      className="grid size-10 place-items-center rounded-xl"
+                      style={{
+                        backgroundColor: focusMeta ? focusMeta.color : 'var(--bg-elevated)',
+                        color: focusMeta ? focusMeta.textColor : 'var(--text-muted)',
+                        border: isSelected
+                          ? '2px solid var(--text-primary)'
+                          : day.isToday
+                            ? '2px solid var(--accent)'
+                            : undefined,
+                      }}
+                    >
+                      {dateLabel}
+                    </span>
                   </button>
                 );
               })}
@@ -251,15 +210,12 @@ export function LifterInsightsView({
         </div>
 
         {/* Focus Legend */}
-        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 text-xs">
           {(['upper', 'lower', 'core', 'full_body'] as const).map((focusKey) => {
             const meta = WORKOUT_FOCUS_META[focusKey];
             return (
-              <div key={focusKey} className="inline-flex items-center gap-1.5 font-semibold">
-                <span
-                  className="h-2.5 w-2.5 rounded-sm"
-                  style={{ backgroundColor: meta.color }}
-                />
+              <div key={focusKey} className="inline-flex items-center gap-2 font-bold">
+                <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: meta.color }} />
                 <span style={{ color: 'var(--text-secondary)' }}>{meta.label}</span>
               </div>
             );
@@ -267,13 +223,13 @@ export function LifterInsightsView({
         </div>
 
         {selectedDay && (
-          <div className="bb-subcard mt-2.5 px-3 py-2 text-xs" data-testid="heatmap-day-detail">
-            <div className="flex items-center justify-between gap-2 font-bold">
+          <div className="bb-subcard mx-3 mt-3 px-3 py-2 text-xs" data-testid="heatmap-day-detail">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
               <div className="flex items-center gap-2">
                 <span>{selectedDay.date}</span>
                 {selectedDay.focus !== 'none' && (
                   <span
-                    className="rounded-md px-1.5 py-0.5 text-[10px] font-extrabold"
+                    className="rounded-md px-2 py-1 text-xs font-bold"
                     style={{
                       backgroundColor: WORKOUT_FOCUS_META[selectedDay.focus].color,
                       color: WORKOUT_FOCUS_META[selectedDay.focus].textColor,
@@ -288,11 +244,11 @@ export function LifterInsightsView({
               </span>
             </div>
             {selectedDay.exerciseNames.length > 0 ? (
-              <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
                 {selectedDay.exerciseNames.join(', ')}
               </p>
             ) : (
-              <p className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              <p className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
                 Ei kirjattuja sarjoja tänä päivänä.
               </p>
             )}
@@ -302,20 +258,18 @@ export function LifterInsightsView({
 
       {/* Weekly Sets by Body Group */}
       <section className="bb-widget p-4" data-testid="body-group-chart">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
           <div className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Lihasryhmät viikoittain (8 vk)</h3>
+            <BarChart3 className="size-4 shrink-0 text-highlight" aria-hidden="true" />
+            <h3 className="text-base font-bold">Lihasryhmät viikoittain (8 vk)</h3>
           </div>
-          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-            sarjaa / vk
-          </span>
+          <span className="text-xs text-muted">sarjaa / vk</span>
         </div>
 
         {totalBgSets === 0 ? (
           <div className="bb-subcard flex flex-col items-center py-7 text-center">
-            <BarChart3 className="mb-1.5 h-5 w-5" style={{ color: 'var(--text-muted)' }} />
-            <p className="text-xs font-semibold">Ei sarjoja viimeisen 8 viikon aikana</p>
+            <BarChart3 className="mb-2 h-5 w-5" style={{ color: 'var(--text-muted)' }} />
+            <p className="text-xs font-bold">Ei sarjoja viimeisen 8 viikon aikana</p>
           </div>
         ) : (
           <>
@@ -342,7 +296,7 @@ export function LifterInsightsView({
                       x={bPadLeft - 5}
                       y={y + 3}
                       textAnchor="end"
-                      fontSize="9"
+                      fontSize="12"
                       fill="var(--text-muted)"
                     >
                       {val}
@@ -362,16 +316,25 @@ export function LifterInsightsView({
                 const yLower = yUpper - hLower;
                 const yCore = yLower - hCore;
                 const isSelected = selectedWeek?.weekStart === week.weekStart;
+                const toggleWeek = () => {
+                  setSelectedWeek((prev) => (prev?.weekStart === week.weekStart ? null : week));
+                };
 
                 return (
                   <g
                     key={week.weekStart}
                     className="cursor-pointer"
-                    onClick={() =>
-                      setSelectedWeek((prev) =>
-                        prev?.weekStart === week.weekStart ? null : week,
-                      )
-                    }
+                    tabIndex={0}
+                    role="button"
+                    aria-pressed={isSelected}
+                    aria-label={`Viikko ${week.label}: ${week.total} sarjaa`}
+                    onClick={toggleWeek}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        toggleWeek();
+                      }
+                    }}
                   >
                     {/* Invisible full-slot touch target */}
                     <rect
@@ -425,9 +388,9 @@ export function LifterInsightsView({
                       x={cx}
                       y={barChartH - 6}
                       textAnchor="middle"
-                      fontSize="8.5"
+                      fontSize="12"
                       fill={isSelected ? 'var(--accent-text)' : 'var(--text-muted)'}
-                      fontWeight={isSelected ? '700' : '500'}
+                      fontWeight={isSelected ? '700' : '400'}
                     >
                       {week.label}
                     </text>
@@ -437,12 +400,24 @@ export function LifterInsightsView({
             </svg>
 
             {/* Legend / Selected Week Breakdown */}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <div className="mt-2 grid gap-2 text-sm tabular-nums">
               {(
                 [
-                  { id: 'upper', label: getExerciseGroupLabel('upper'), color: BODY_GROUP_COLORS.upper },
-                  { id: 'lower', label: getExerciseGroupLabel('lower'), color: BODY_GROUP_COLORS.lower },
-                  { id: 'core', label: getExerciseGroupLabel('core'), color: BODY_GROUP_COLORS.core },
+                  {
+                    id: 'upper',
+                    label: getExerciseGroupLabel('upper'),
+                    color: BODY_GROUP_COLORS.upper,
+                  },
+                  {
+                    id: 'lower',
+                    label: getExerciseGroupLabel('lower'),
+                    color: BODY_GROUP_COLORS.lower,
+                  },
+                  {
+                    id: 'core',
+                    label: getExerciseGroupLabel('core'),
+                    color: BODY_GROUP_COLORS.core,
+                  },
                 ] as const
               ).map((item) => {
                 const count = selectedWeek
@@ -454,13 +429,13 @@ export function LifterInsightsView({
                     : 0
                   : pct(count);
                 return (
-                  <div key={item.id} className="inline-flex items-center gap-1.5 font-semibold">
+                  <div key={item.id} className="flex items-center gap-2">
                     <span
                       className="h-2.5 w-2.5 rounded-sm"
                       style={{ backgroundColor: item.color }}
                     />
                     <span style={{ color: 'var(--text-secondary)' }}>{item.label}</span>
-                    <span style={{ color: 'var(--text-muted)' }}>
+                    <span className="ml-auto font-bold">
                       {count} ({share}%)
                     </span>
                   </div>
@@ -468,8 +443,9 @@ export function LifterInsightsView({
               })}
             </div>
             {selectedWeek && (
-              <div className="mt-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                Näytetään viikko alk. {selectedWeek.weekStart} (yhteensä {selectedWeek.total} sarjaa)
+              <div className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                Näytetään viikko alk. {selectedWeek.weekStart} (yhteensä {selectedWeek.total}{' '}
+                sarjaa)
               </div>
             )}
           </>
@@ -478,23 +454,21 @@ export function LifterInsightsView({
 
       {/* Exercise Sparklines Grid */}
       <section className="bb-widget p-4" data-testid="exercise-sparklines">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-1">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4" style={{ color: 'var(--accent-text)' }} />
-            <h3 className="text-sm font-extrabold">Liikkeiden trendit (Arvioitu 1RM)</h3>
+            <TrendingUp className="size-4 shrink-0 text-highlight" aria-hidden="true" />
+            <h3 className="text-base font-bold">Liikkeiden trendit (Arvioitu 1RM)</h3>
           </div>
-          <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
-            Napauta avataksesi
-          </span>
+          <span className="text-xs text-muted">Napauta avataksesi</span>
         </div>
 
         {insights.exerciseSparklines.length === 0 ? (
           <div className="bb-subcard flex flex-col items-center py-7 text-center">
-            <TrendingUp className="mb-1.5 h-5 w-5" style={{ color: 'var(--text-muted)' }} />
-            <p className="text-xs font-semibold">Ei vielä kirjattuja liikkeitä</p>
+            <TrendingUp className="mb-2 h-5 w-5" style={{ color: 'var(--text-muted)' }} />
+            <p className="text-xs font-bold">Ei vielä kirjattuja liikkeitä</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid gap-3 min-[360px]:grid-cols-2">
             {insights.exerciseSparklines.map((spark) => {
               const vals = spark.points.map((p) => p.value);
               const minV = Math.min(...vals);
@@ -533,17 +507,14 @@ export function LifterInsightsView({
                   className="bb-subcard flex flex-col justify-between p-3 text-left transition hover:opacity-95"
                 >
                   <div>
-                    <div className="truncate text-xs font-extrabold">{spark.exercise.name}</div>
-                    <div className="mt-0.5 flex items-baseline justify-between gap-1">
-                      <span
-                        className="text-sm font-extrabold"
-                        style={{ color: 'var(--accent-text)' }}
-                      >
+                    <div className="text-sm font-bold">{spark.exercise.name}</div>
+                    <div className="mt-2 flex flex-wrap items-baseline justify-between gap-1 tabular-nums">
+                      <span className="text-base font-bold text-highlight">
                         {formatWeightNumber(spark.latestValue)} {spark.unit}
                       </span>
                       {spark.deltaValue > 0 && (
                         <span
-                          className="rounded-md px-1.5 py-0.5 text-[10px] font-bold"
+                          className="rounded-md px-1 text-xs font-bold"
                           style={{
                             backgroundColor: 'var(--accent-soft)',
                             color: 'var(--accent-text)',
@@ -581,7 +552,7 @@ export function LifterInsightsView({
                   </svg>
 
                   <div
-                    className="mt-1 flex items-center justify-between text-[10px]"
+                    className="mt-1 flex items-center justify-between text-xs"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     <span>{spark.totalSets} sarjaa</span>

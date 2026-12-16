@@ -1,13 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Delete, Lock, X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ModalOverlay } from './ModalOverlay';
 
 export function AdminUnlockModal() {
-  const {
-    pendingAdminTarget,
-    cancelAdminUnlock,
-    completeAdminUnlockWithPin,
-  } = useApp();
+  const { pendingAdminTarget, cancelAdminUnlock, completeAdminUnlockWithPin } = useApp();
 
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -60,40 +57,27 @@ export function AdminUnlockModal() {
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <ModalOverlay
       aria-labelledby="admin-unlock-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="z-50"
+      onDismiss={cancelAdminUnlock}
     >
-      <div className="bb-widget relative w-full max-w-xs p-5">
+      <div className="bb-widget relative w-full max-w-xs p-6">
         <button
           type="button"
           onClick={cancelAdminUnlock}
           aria-label="Peruuta ylläpitäjän kirjautuminen"
-          className="absolute top-3.5 right-3.5 rounded-full p-1.5 transition hover:opacity-80"
-          style={{ color: 'var(--text-muted)' }}
+          className="bb-icon-button absolute top-2 right-2"
         >
           <X className="h-5 w-5" />
         </button>
 
         <div className="mb-4 flex flex-col items-center text-center">
-          <div
-            className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl"
-            style={{
-              backgroundColor: 'var(--accent-soft)',
-              border: '1.5px solid var(--accent-border)',
-              color: 'var(--accent-text)',
-            }}
-          >
-            <Lock className="h-5 w-5" />
-          </div>
-          <h2 id="admin-unlock-title" className="text-lg font-extrabold">
+          <Lock className="mb-3 size-6 text-highlight" aria-hidden="true" />
+          <h2 id="admin-unlock-title" className="text-base font-bold">
             Vaihda käyttäjäksi {pendingAdminTarget.name}
           </h2>
-          <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-            Syötä käyttäjän {pendingAdminTarget.name} 4-numeroinen ylläpitäjän PIN-koodi.
-          </p>
+          <p className="mt-1 text-sm text-muted">Syötä ylläpitäjän 4-numeroinen PIN-koodi.</p>
         </div>
 
         <form onSubmit={handleFormSubmit}>
@@ -117,13 +101,13 @@ export function AdminUnlockModal() {
               }
             }}
             placeholder="••••"
-            className="bb-input mb-3 w-full py-2.5 text-center text-xl font-extrabold tracking-[0.55em]"
+            className="bb-input mb-3 w-full py-3 text-center font-bold tracking-[0.55em]"
           />
 
           {error && (
             <p
               role="alert"
-              className="mb-3 rounded-xl px-3 py-2 text-center text-xs font-semibold"
+              className="mb-3 rounded-xl px-3 py-2 text-center text-xs font-bold"
               style={{ backgroundColor: 'var(--danger-soft)', color: 'var(--danger)' }}
             >
               {error}
@@ -149,7 +133,7 @@ export function AdminUnlockModal() {
                 setError(null);
               }}
               disabled={busy}
-              className="bb-subcard py-3 text-xs font-semibold transition active:scale-95"
+              className="bb-subcard py-3 text-xs font-bold transition active:scale-95"
               style={{ color: 'var(--text-muted)' }}
             >
               Tyhjennä
@@ -176,12 +160,12 @@ export function AdminUnlockModal() {
           <button
             type="submit"
             disabled={busy || pin.length !== 4}
-            className="bb-btn-primary mt-3 w-full py-2.5 text-sm"
+            className="bb-btn-primary mt-4 w-full py-3 text-sm"
           >
             {busy ? 'Tarkistetaan…' : 'Avaa lukitus'}
           </button>
         </form>
       </div>
-    </div>
+    </ModalOverlay>
   );
 }
