@@ -25,6 +25,7 @@ export const EXERCISE_CATEGORY_OPTIONS: readonly {
   { id: 'dumbbell', label: 'Käsipaino (x2) (kg / kp)' },
   { id: 'dumbbell_single', label: 'Käsipaino (x1) (kg)' },
   { id: 'machine', label: 'Laite / Talja (kg)' },
+  { id: 'cable_crossover', label: 'Ristitalja (kg / puoli)' },
   { id: 'bodyweight', label: 'Kehonpaino (Kuminauha / Kehonpaino / +kg)' },
 ];
 
@@ -36,7 +37,8 @@ export function isValidExerciseCategory(value: unknown): value is ExerciseCatego
     value === 'dumbbell' ||
     value === 'dumbbell_single' ||
     value === 'bodyweight' ||
-    value === 'machine'
+    value === 'machine' ||
+    value === 'cable_crossover'
   );
 }
 
@@ -55,6 +57,8 @@ export function getExerciseCategoryLabel(category: ExerciseCategory): string {
       return 'Smith (tanko = 0 kg)';
     case 'machine':
       return 'Laite / Talja (kg)';
+    case 'cable_crossover':
+      return 'Ristitalja (kg / puoli)';
   }
 }
 

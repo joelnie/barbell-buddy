@@ -58,7 +58,15 @@ export const CUSTOM_BARBELL_RAW_WEIGHT_OPTIONS: readonly number[] = generateLine
 
 export const SMITH_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(0, 140, 2.5);
 
-export const MACHINE_RAW_WEIGHT_OPTIONS: readonly number[] = generateLinearStops(2.5, 120, 2.5);
+export const MACHINE_RAW_WEIGHT_OPTIONS: readonly number[] = [
+  ...generateLinearStops(2.5, 10, 1.25),
+  ...generateLinearStops(12.5, 120, 2.5),
+];
+
+export const CABLE_CROSSOVER_RAW_WEIGHT_OPTIONS: readonly number[] = [
+  ...generateLinearStops(2.5, 10, 1.25),
+  ...generateLinearStops(12.5, 60, 2.5),
+];
 
 export function getRepsSliderStops(): SliderStop[] {
   return REPS_RAW_OPTIONS.map((rep) => ({
@@ -102,6 +110,10 @@ export function getRawWeightOptionsForExercise(exercise: Exercise): readonly Raw
 
   if (exercise.category === 'machine') {
     return MACHINE_RAW_WEIGHT_OPTIONS;
+  }
+
+  if (exercise.category === 'cable_crossover') {
+    return CABLE_CROSSOVER_RAW_WEIGHT_OPTIONS;
   }
 
   return CUSTOM_BARBELL_RAW_WEIGHT_OPTIONS;
@@ -154,6 +166,17 @@ export function getWeightSliderStopsForExercise(exercise: Exercise): SliderStop[
         secondaryLabel: 'per kp',
         tickLabel: `${formatted}`,
         ariaValueText: `${formatted} kg per käsipaino`,
+      };
+    }
+
+    if (exercise.category === 'cable_crossover') {
+      return {
+        key: `cc-${formatted}`,
+        rawValue: opt,
+        primaryLabel: `${formatted} kg`,
+        secondaryLabel: 'per puoli',
+        tickLabel: `${formatted}`,
+        ariaValueText: `${formatted} kg per puoli`,
       };
     }
 
@@ -258,6 +281,8 @@ export function resolveInitialWeightIndex(
     defaultKg = 20;
   } else if (exercise.category === 'machine') {
     defaultKg = 35;
+  } else if (exercise.category === 'cable_crossover') {
+    defaultKg = 15;
   } else if (isDeadliftExercise(exercise)) {
     defaultKg = 80;
   } else if (isSquatExercise(exercise)) {

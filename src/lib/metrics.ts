@@ -72,7 +72,12 @@ export function formatSetLoad(set: WorkoutSet, exercise?: Exercise): string {
     return 'Kehonpaino';
   }
 
-  const unitSuffix = exercise?.category === 'dumbbell' ? 'kg / kp' : 'kg';
+  const unitSuffix =
+    exercise?.category === 'dumbbell'
+      ? 'kg / kp'
+      : exercise?.category === 'cable_crossover'
+        ? 'kg / puoli'
+        : 'kg';
   return `${formatWeightNumber(set.weightKg)} ${unitSuffix}`;
 }
 
