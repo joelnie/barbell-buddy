@@ -5,7 +5,8 @@ export type ExerciseCategory =
   | 'dumbbell'
   | 'dumbbell_single'
   | 'bodyweight'
-  | 'machine';
+  | 'machine'
+  | 'cable_crossover';
 
 export type ExerciseGroup = 'upper' | 'lower' | 'core';
 

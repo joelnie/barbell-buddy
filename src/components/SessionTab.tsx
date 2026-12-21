@@ -721,7 +721,7 @@ export function SessionTab() {
         <button
           type="button"
           onClick={handleEndSession}
-          className="flex shrink-0 items-center gap-2 rounded-xl border border-subtle px-3 text-xs font-bold text-secondary active:bg-elevated"
+          className="bb-btn-end-session flex shrink-0 items-center gap-2 rounded-xl px-3 text-xs font-bold"
         >
           <CheckCircle2 className="hidden size-4 min-[360px]:block" aria-hidden="true" />
           <span>Lopeta treeni</span>
@@ -942,12 +942,14 @@ export function SessionTab() {
               label={
                 selectedExercise?.category === 'smith'
                   ? 'Paino (Tanko = 0 kg)'
-                  : selectedExercise &&
-                      (selectedExercise.category === 'dumbbell' ||
-                        (selectedExercise.category !== 'dumbbell_single' &&
-                          isInclineDumbbellBenchExercise(selectedExercise)))
-                    ? 'Paino (x2)'
-                    : 'Paino'
+                  : selectedExercise?.category === 'cable_crossover'
+                    ? 'Paino (/ puoli)'
+                    : selectedExercise &&
+                        (selectedExercise.category === 'dumbbell' ||
+                          (selectedExercise.category !== 'dumbbell_single' &&
+                            isInclineDumbbellBenchExercise(selectedExercise)))
+                      ? 'Paino (x2)'
+                      : 'Paino'
               }
               stops={weightStops}
               selectedIndex={weightIndex}
@@ -1083,7 +1085,7 @@ export function SessionTab() {
                                     <input
                                       type="number"
                                       min="0"
-                                      step="0.5"
+                                      step="0.25"
                                       aria-label="Muokkaa painoa (kg)"
                                       value={editWeightInput}
                                       onChange={(e) => setEditWeightInput(e.target.value)}

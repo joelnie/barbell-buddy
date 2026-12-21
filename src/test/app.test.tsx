@@ -403,7 +403,7 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 34, 36, 38, 40,
     ]);
 
-    // Machine / Cable ("Laite / Talja") starts at 2.5 kg up to 120 kg
+    // Machine / Cable ("Laite / Talja") uses 2.5..10 kg by 1.25 kg, then 12.5..120 kg by 2.5 kg
     const machineOpts = getRawWeightOptionsForExercise({
       id: 'ex-lat-pulldown',
       name: 'Ylätalja',
@@ -413,10 +413,23 @@ describe('Barbell Buddy PWA (Suomi)', () => {
       sortOrder: 102,
       createdAt: '2026-11-24T00:00:00.000Z',
     });
-    expect(machineOpts[0]).toBe(2.5);
-    expect(machineOpts[1]).toBe(5);
+    expect(machineOpts.slice(0, 8)).toEqual([2.5, 3.75, 5, 6.25, 7.5, 8.75, 10, 12.5]);
     expect(machineOpts[machineOpts.length - 1]).toBe(120);
-    expect(machineOpts).toHaveLength(48);
+    expect(machineOpts).toHaveLength(51);
+
+    // Cable crossover ("Ristitalja (kg / puoli)") uses 2.5..10 kg by 1.25 kg, then 12.5..60 kg by 2.5 kg
+    const cableCrossoverOpts = getRawWeightOptionsForExercise({
+      id: 'ex-cable-fly',
+      name: 'Rintaprässi ristitaljassa',
+      category: 'cable_crossover',
+      bodyGroup: 'upper',
+      isBuiltin: false,
+      sortOrder: 103,
+      createdAt: '2026-11-24T00:00:00.000Z',
+    });
+    expect(cableCrossoverOpts.slice(0, 8)).toEqual([2.5, 3.75, 5, 6.25, 7.5, 8.75, 10, 12.5]);
+    expect(cableCrossoverOpts[cableCrossoverOpts.length - 1]).toBe(60);
+    expect(cableCrossoverOpts).toHaveLength(27);
 
     // Custom bodyweight exercise uses unified Kuminauha / Kehonpaino / +kg stops
     expect(
@@ -2906,6 +2919,64 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     );
     await selectExerciseOption(user, 'Liike', 'Kulmasoutu');
     expect(screen.getByRole('slider', { name: 'Toistot / puoli' })).toBeInTheDocument();
+
+    store.dispose();
+  });
+
+  it('renders red-shaded "Lopeta treeni" button across themes and supports Ristitalja (kg / puoli) weight type', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-cable-crossover-and-end-btn' });
+    await store.initialize();
+
+    localStorage.setItem('cable-crossover-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="cable-crossover-user" />);
+
+    await user.click(await screen.findByRole('button', { name: /Uusi treeni/i }));
+    await user.click(screen.getByRole('button', { name: /Aloita treeni/i }));
+
+    // 1. "Lopeta treeni" always carries the theme-independent red-shaded button class
+    const endBtn = screen.getByRole('button', { name: /Lopeta treeni/i });
+    expect(endBtn).toHaveClass('bb-btn-end-session');
+
+    // Switch to Pink theme in Asetukset and verify "Lopeta treeni" still has bb-btn-end-session
+    await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
+    await user.click(screen.getByRole('button', { name: /Pinkki/i }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('pink');
+    await user.click(screen.getByRole('tab', { name: /Treeni/i }));
+    expect(screen.getByRole('button', { name: /Lopeta treeni/i })).toHaveClass('bb-btn-end-session');
+
+    // 2. Create a new Ristitalja (kg / puoli) exercise via quick-add
+    await user.click(screen.getByRole('button', { name: '+ Uusi liike' }));
+    await user.type(screen.getByLabelText('Uuden liikkeen nimi'), 'Ristitaljaveto');
+    const quickTypeSelect = screen.getByLabelText('Uuden liikkeen tyyppi');
+    expect(
+      within(quickTypeSelect).getByRole('option', { name: 'Ristitalja (kg / puoli)' }),
+    ).toBeInTheDocument();
+    await user.selectOptions(quickTypeSelect, 'cable_crossover');
+    await user.click(
+      within(screen.getByRole('group', { name: 'Uuden liikkeen ryhmä' })).getByRole('button', {
+        name: 'Yläkroppa',
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Tallenna liike' }));
+
+    const createdEx = store.getSnapshot().exercises.find((e) => e.name === 'Ristitaljaveto')!;
+    expect(createdEx.category).toBe('cable_crossover');
+
+    // Weight slider shows "Paino (/ puoli)", defaults to 15 kg per puoli, and supports 3.75 kg
+    const weightSlider = screen.getByRole('slider', { name: 'Paino (/ puoli)' });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '15 kg per puoli');
+
+    // Index 1 is 3.75 kg (stops: 2.5, 3.75, 5, 6.25, 7.5, 8.75, 10, 12.5, ...)
+    fireEvent.change(weightSlider, { target: { value: '1' } });
+    expect(weightSlider).toHaveAttribute('aria-valuetext', '3.75 kg per puoli');
+
+    await user.click(screen.getByRole('button', { name: /Lisää sarja \(Joel\)/i }));
+    expect(await screen.findByText('3.75 kg / puoli × 10 toistoa')).toBeInTheDocument();
+
+    // Asetukset displays "Ristitalja (kg / puoli)" category label
+    await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
+    expect(screen.getByText(/Yläkroppa · Ristitalja \(kg \/ puoli\)/i)).toBeInTheDocument();
 
     store.dispose();
   });
