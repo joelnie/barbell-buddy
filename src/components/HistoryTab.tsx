@@ -3,10 +3,11 @@ import { CalendarClock, ChevronDown, ChevronUp, Dumbbell, Trash2 } from 'lucide-
 import { useApp } from '../context/AppContext';
 import { formatTimeShort } from '../lib/dates';
 import { groupWorkoutSets } from '../lib/exerciseGrouping';
+import { ReactionBar } from './ReactionBar';
 import { WorkoutSetRow } from './WorkoutSetRow';
 
 export function HistoryTab() {
-  const { store, snapshot, completedSessions } = useApp();
+  const { store, snapshot, mainUser, completedSessions } = useApp();
   const [lifterFilter, setLifterFilter] = useState<string>('all');
   const [expandedSessionIds, setExpandedSessionIds] = useState<Set<string>>(() => new Set());
   const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
@@ -199,6 +200,25 @@ export function HistoryTab() {
                   </button>
                 </div>
 
+                <div className="px-4 pb-3">
+                  <ReactionBar
+                    sessionId={session.id}
+                    reactions={snapshot.reactions}
+                    lifterMap={lifterMap}
+                    currentLifterId={mainUser?.id ?? null}
+                    targetLabel={`treeni ${session.sessionDate}`}
+                    onToggle={(emoji) => {
+                      if (!mainUser) return;
+                      return store.toggleReaction({
+                        sessionId: session.id,
+                        exerciseId: null,
+                        lifterId: mainUser.id,
+                        emoji,
+                      });
+                    }}
+                  />
+                </div>
+
                 {isConfirmingDelete && (
                   <div
                     className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3"
@@ -258,9 +278,29 @@ export function HistoryTab() {
 
                         return (
                           <div key={g.exerciseId}>
-                            <h4 className="mb-1 text-sm font-bold text-highlight">
-                              {ex?.name ?? 'Poistettu liike'}
-                            </h4>
+                            <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="text-sm font-bold text-highlight">
+                                {ex?.name ?? 'Poistettu liike'}
+                              </h4>
+                              <ReactionBar
+                                sessionId={session.id}
+                                exerciseId={g.exerciseId}
+                                reactions={snapshot.reactions}
+                                lifterMap={lifterMap}
+                                currentLifterId={mainUser?.id ?? null}
+                                targetLabel={`${ex?.name ?? 'Liike'} (${session.sessionDate})`}
+                                compact
+                                onToggle={(emoji) => {
+                                  if (!mainUser) return;
+                                  return store.toggleReaction({
+                                    sessionId: session.id,
+                                    exerciseId: g.exerciseId,
+                                    lifterId: mainUser.id,
+                                    emoji,
+                                  });
+                                }}
+                              />
+                            </div>
                             <div className="divide-y divide-subtle">
                               {g.sets.map((s) => {
                                 const num = (perLifterCounter.get(s.lifterId) ?? 0) + 1;

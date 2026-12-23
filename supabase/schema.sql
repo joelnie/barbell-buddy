@@ -154,6 +154,27 @@ create table if not exists public.workout_sets (
 create index if not exists idx_workout_sets_session on public.workout_sets(session_id, created_at asc);
 create index if not exists idx_workout_sets_lifter_exercise on public.workout_sets(lifter_id, exercise_id, created_at desc);
 
+-- 7. Workout Reactions (session-level when exercise_id is null; exercise-level otherwise)
+create table if not exists public.workout_reactions (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.workout_sessions(id) on delete cascade,
+  exercise_id uuid references public.exercises(id) on delete cascade,
+  lifter_id uuid not null references public.lifters(id) on delete cascade,
+  emoji text not null check (emoji in ('👍', '💪', '🔥', '😮', '😎', '💩')),
+  created_at timestamptz not null default now()
+);
+
+create unique index if not exists idx_workout_reactions_session_unique
+  on public.workout_reactions (session_id, lifter_id, emoji)
+  where exercise_id is null;
+
+create unique index if not exists idx_workout_reactions_exercise_unique
+  on public.workout_reactions (session_id, exercise_id, lifter_id, emoji)
+  where exercise_id is not null;
+
+create index if not exists idx_workout_reactions_session
+  on public.workout_reactions (session_id, exercise_id);
+
 -- =============================================================================
 -- Seed Data: Julie, Joel (Admin), Leevi, Tuomas + 5 Starter Exercises + PIN Hash
 -- =============================================================================
@@ -195,6 +216,7 @@ alter table public.exercises enable row level security;
 alter table public.workout_sessions enable row level security;
 alter table public.session_participants enable row level security;
 alter table public.workout_sets enable row level security;
+alter table public.workout_reactions enable row level security;
 
 -- Lifters: everyone authenticated can read and add; deletion only via admin RPC
 drop policy if exists "lifters_select_authenticated" on public.lifters;
@@ -259,6 +281,19 @@ create policy "sets_update_authenticated" on public.workout_sets
 
 drop policy if exists "sets_delete_authenticated" on public.workout_sets;
 create policy "sets_delete_authenticated" on public.workout_sets
+  for delete to authenticated using (true);
+
+-- Workout Reactions: crew can read, add, and remove reactions
+drop policy if exists "reactions_select_authenticated" on public.workout_reactions;
+create policy "reactions_select_authenticated" on public.workout_reactions
+  for select to authenticated using (true);
+
+drop policy if exists "reactions_insert_authenticated" on public.workout_reactions;
+create policy "reactions_insert_authenticated" on public.workout_reactions
+  for insert to authenticated with check (true);
+
+drop policy if exists "reactions_delete_authenticated" on public.workout_reactions;
+create policy "reactions_delete_authenticated" on public.workout_reactions
   for delete to authenticated using (true);
 
 -- =============================================================================
@@ -634,5 +669,12 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'workout_sets'
   ) then
     alter publication supabase_realtime add table public.workout_sets;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'workout_reactions'
+  ) then
+    alter publication supabase_realtime add table public.workout_reactions;
   end if;
 end $$;

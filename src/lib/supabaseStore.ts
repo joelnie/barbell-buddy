@@ -8,8 +8,11 @@ import type {
   ExerciseGroup,
   Lifter,
   PullupMode,
+  ReactionEmoji,
   StoreSnapshot,
+  ToggleReactionInput,
   UpdateSetPatch,
+  WorkoutReaction,
   WorkoutSession,
   WorkoutSet,
 } from '../types/models';
@@ -24,6 +27,7 @@ import {
   localizeExerciseName,
 } from './finnish';
 import { normalizeAndValidateSet } from './metrics';
+import { isValidReactionEmoji } from './reactions';
 
 interface LifterRow {
   id: string;
@@ -74,6 +78,15 @@ interface SetRow {
   created_at: string;
 }
 
+interface ReactionRow {
+  id: string;
+  session_id: string;
+  exercise_id: string | null;
+  lifter_id: string;
+  emoji: string;
+  created_at: string;
+}
+
 export class SupabaseRealtimeStore implements DataStore {
   private readonly client: SupabaseClient;
   private readonly defaultCrewEmail: string;
@@ -95,6 +108,7 @@ export class SupabaseRealtimeStore implements DataStore {
       exercises: [],
       sessions: [],
       sets: [],
+      reactions: [],
       syncStatus: 'syncing',
       mode: 'supabase',
       authRequired: false,
@@ -157,6 +171,7 @@ export class SupabaseRealtimeStore implements DataStore {
       exercises: [],
       sessions: [],
       sets: [],
+      reactions: [],
       authRequired: true,
       syncStatus: 'offline',
     });
@@ -191,6 +206,11 @@ export class SupabaseRealtimeStore implements DataStore {
         { event: '*', schema: 'public', table: 'workout_sets' },
         scheduleRefresh,
       )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'workout_reactions' },
+        scheduleRefresh,
+      )
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           this.updateSnapshot({ syncStatus: 'synced' });
@@ -203,17 +223,22 @@ export class SupabaseRealtimeStore implements DataStore {
   async refresh(now: Date = new Date()): Promise<void> {
     if (this.snapshot.authRequired) return;
 
-    const [liftersRes, exercisesRes, sessionsRes, participantsRes, setsRes] = await Promise.all([
-      this.client.from('lifters').select('*').order('created_at', { ascending: true }),
-      this.client.from('exercises').select('*').order('sort_order', { ascending: true }),
-      this.client
-        .from('workout_sessions')
-        .select('*')
-        .order('session_date', { ascending: false })
-        .order('started_at', { ascending: false }),
-      this.client.from('session_participants').select('session_id, lifter_id'),
-      this.client.from('workout_sets').select('*').order('created_at', { ascending: true }),
-    ]);
+    const [liftersRes, exercisesRes, sessionsRes, participantsRes, setsRes, reactionsRes] =
+      await Promise.all([
+        this.client.from('lifters').select('*').order('created_at', { ascending: true }),
+        this.client.from('exercises').select('*').order('sort_order', { ascending: true }),
+        this.client
+          .from('workout_sessions')
+          .select('*')
+          .order('session_date', { ascending: false })
+          .order('started_at', { ascending: false }),
+        this.client.from('session_participants').select('session_id, lifter_id'),
+        this.client.from('workout_sets').select('*').order('created_at', { ascending: true }),
+        this.client
+          .from('workout_reactions')
+          .select('*')
+          .order('created_at', { ascending: true }),
+      ]);
 
     if (
       liftersRes.error ||
@@ -335,11 +360,30 @@ export class SupabaseRealtimeStore implements DataStore {
         createdAt: r.created_at,
       }));
 
+    const reactions: WorkoutReaction[] = reactionsRes.error
+      ? []
+      : ((reactionsRes.data ?? []) as ReactionRow[])
+          .filter(
+            (r) =>
+              activeLifterIds.has(r.lifter_id) &&
+              (r.exercise_id === null || activeExerciseIds.has(r.exercise_id)) &&
+              isValidReactionEmoji(r.emoji),
+          )
+          .map((r) => ({
+            id: r.id,
+            sessionId: r.session_id,
+            exerciseId: r.exercise_id,
+            lifterId: r.lifter_id,
+            emoji: r.emoji as ReactionEmoji,
+            createdAt: r.created_at,
+          }));
+
     this.updateSnapshot({
       lifters,
       exercises,
       sessions,
       sets,
+      reactions,
       syncStatus: 'synced',
     });
 
@@ -578,6 +622,44 @@ export class SupabaseRealtimeStore implements DataStore {
   async deleteSet(setId: string): Promise<void> {
     const { error } = await this.client.from('workout_sets').delete().eq('id', setId);
     if (error) throw new Error(error.message);
+    await this.refresh();
+  }
+
+  async toggleReaction(input: ToggleReactionInput): Promise<void> {
+    if (!isValidReactionEmoji(input.emoji)) {
+      throw new Error('Virheellinen reaktio.');
+    }
+
+    const exerciseId = input.exerciseId ?? null;
+    let query = this.client
+      .from('workout_reactions')
+      .select('id')
+      .eq('session_id', input.sessionId)
+      .eq('lifter_id', input.lifterId)
+      .eq('emoji', input.emoji);
+
+    query = exerciseId === null ? query.is('exercise_id', null) : query.eq('exercise_id', exerciseId);
+
+    const { data: existingRows, error: lookupError } = await query;
+    if (lookupError) throw new Error(lookupError.message);
+
+    if (existingRows && existingRows.length > 0) {
+      const ids = existingRows.map((row: { id: string }) => row.id);
+      const { error: deleteError } = await this.client
+        .from('workout_reactions')
+        .delete()
+        .in('id', ids);
+      if (deleteError) throw new Error(deleteError.message);
+    } else {
+      const { error: insertError } = await this.client.from('workout_reactions').insert({
+        session_id: input.sessionId,
+        exercise_id: exerciseId,
+        lifter_id: input.lifterId,
+        emoji: input.emoji,
+      });
+      if (insertError) throw new Error(insertError.message);
+    }
+
     await this.refresh();
   }
 

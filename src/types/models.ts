@@ -25,6 +25,24 @@ export type SecondaryAccent =
 
 export type AppTab = 'session' | 'history' | 'progress' | 'settings';
 
+export type ReactionEmoji = '👍' | '💪' | '🔥' | '😮' | '😎' | '💩';
+
+export interface WorkoutReaction {
+  id: string;
+  sessionId: string;
+  exerciseId: string | null; // null = session-level reaction; non-null = exercise-in-session reaction
+  lifterId: string;
+  emoji: ReactionEmoji;
+  createdAt: string;
+}
+
+export interface ToggleReactionInput {
+  sessionId: string;
+  exerciseId?: string | null;
+  lifterId: string;
+  emoji: ReactionEmoji;
+}
+
 export interface Lifter {
   id: string;
   name: string;
@@ -75,6 +93,7 @@ export interface StoreSnapshot {
   exercises: Exercise[];
   sessions: WorkoutSession[];
   sets: WorkoutSet[];
+  reactions: WorkoutReaction[];
   syncStatus: 'synced' | 'syncing' | 'offline';
   mode: 'supabase' | 'local';
   authRequired: boolean;
@@ -120,6 +139,7 @@ export interface DataStore {
   addSet(input: AddSetInput): Promise<WorkoutSet>;
   updateSet(setId: string, patch: UpdateSetPatch): Promise<WorkoutSet>;
   deleteSet(setId: string): Promise<void>;
+  toggleReaction(input: ToggleReactionInput): Promise<void>;
   addLifter(input: { name: string; avatarColor: string }): Promise<Lifter>;
   deleteLifter(targetLifterId: string, actingLifterId: string): Promise<void>;
   addExercise(input: {
