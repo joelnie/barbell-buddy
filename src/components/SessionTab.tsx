@@ -37,11 +37,18 @@ import {
   resolveInitialRepsIndex,
   resolveInitialWeightIndex,
 } from '../lib/sliderOptions';
-import type { ExerciseCategory, ExerciseGroup, PullupMode, WorkoutSet } from '../types/models';
+import type {
+  ExerciseCategory,
+  ExerciseGroup,
+  PullupMode,
+  ReactionEmoji,
+  WorkoutSet,
+} from '../types/models';
 import { ExerciseGroupPicker } from './ExerciseGroupPicker';
 import { GroupedExerciseSelector } from './GroupedExerciseSelector';
 import { LifterAvatar } from './LifterAvatar';
 import { LiveWorkoutsSection } from './LiveWorkoutsSection';
+import { ReactionBar } from './ReactionBar';
 import { VerticalDiscreteSlider } from './VerticalDiscreteSlider';
 import { WorkoutIntro } from './WorkoutIntro';
 import { WorkoutSetRow } from './WorkoutSetRow';
@@ -573,6 +580,18 @@ export function SessionTab() {
     return null;
   }
 
+  const handleToggleReaction = (
+    sessionId: string,
+    exerciseId: string | null,
+    emoji: ReactionEmoji,
+  ) =>
+    store.toggleReaction({
+      sessionId,
+      exerciseId,
+      lifterId: mainUser.id,
+      emoji,
+    });
+
   // =========================================================================
   // IDLE STATE: Main User is not in an active session -> Show "New Session"
   // =========================================================================
@@ -672,8 +691,11 @@ export function SessionTab() {
         <LiveWorkoutsSection
           sessions={otherActiveSessions}
           sets={snapshot.sets}
+          reactions={snapshot.reactions}
           lifterMap={lifterMap}
           exerciseMap={exerciseMap}
+          currentLifterId={mainUser.id}
+          onToggleReaction={handleToggleReaction}
           defaultExpanded={true}
         />
       </div>
@@ -999,6 +1021,17 @@ export function SessionTab() {
           <span className="text-xs text-muted">Reaaliaikainen</span>
         </div>
 
+        <div className="mb-3">
+          <ReactionBar
+            sessionId={activeSessionForMainUser.id}
+            reactions={snapshot.reactions}
+            lifterMap={lifterMap}
+            currentLifterId={mainUser.id}
+            targetLabel={`treeni ${activeSessionForMainUser.sessionDate}`}
+            onToggle={(emoji) => handleToggleReaction(activeSessionForMainUser.id, null, emoji)}
+          />
+        </div>
+
         {exerciseGroups.length === 0 ? (
           <div className="flex flex-col items-center px-4 py-6 text-center">
             <Dumbbell className="mb-2 size-6 text-muted" aria-hidden="true" />
@@ -1045,6 +1078,20 @@ export function SessionTab() {
 
                   {isGroupExpanded && (
                     <div className="divide-y divide-subtle">
+                      <div className="pb-2">
+                        <ReactionBar
+                          sessionId={activeSessionForMainUser.id}
+                          exerciseId={group.exerciseId}
+                          reactions={snapshot.reactions}
+                          lifterMap={lifterMap}
+                          currentLifterId={mainUser.id}
+                          targetLabel={`${ex?.name ?? 'Liike'} (${activeSessionForMainUser.sessionDate})`}
+                          compact
+                          onToggle={(emoji) =>
+                            handleToggleReaction(activeSessionForMainUser.id, group.exerciseId, emoji)
+                          }
+                        />
+                      </div>
                       {group.sets.map((s) => {
                         const setNum = (perLifterCounter.get(s.lifterId) ?? 0) + 1;
                         perLifterCounter.set(s.lifterId, setNum);
@@ -1170,8 +1217,11 @@ export function SessionTab() {
       <LiveWorkoutsSection
         sessions={otherActiveSessions}
         sets={snapshot.sets}
+        reactions={snapshot.reactions}
         lifterMap={lifterMap}
         exerciseMap={exerciseMap}
+        currentLifterId={mainUser.id}
+        onToggleReaction={handleToggleReaction}
         defaultExpanded={false}
       />
     </div>

@@ -1001,8 +1001,10 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     expect(within(julieCard).getAllByText('Julie').length).toBeGreaterThan(0);
     expect(within(julieCard).getByText(/Kuminauha × 10 toistoa/i)).toBeInTheDocument();
 
-    // Strictly read-only: zero buttons inside Julie's inspected card, and no mutation controls anywhere
-    expect(within(julieCard).queryAllByRole('button')).toHaveLength(0);
+    // Read-only for workout sets: only reaction buttons exist inside Julie's inspected card, and no mutation controls anywhere
+    for (const btn of within(julieCard).queryAllByRole('button')) {
+      expect(btn).toHaveAttribute('aria-label', 'Lisää reaktio');
+    }
     expect(screen.queryByRole('button', { name: /Lisää sarja/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Muokkaa/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Poista/i })).not.toBeInTheDocument();
@@ -1103,7 +1105,9 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     const julieCard = within(liveSection).getByTestId(`live-session-card-${julieSession.id}`);
     expect(within(julieCard).getByText(/75 kg × 6 toistoa/i)).toBeInTheDocument();
     expect(within(julieCard).queryByText(/150 kg × 5 toistoa/i)).not.toBeInTheDocument();
-    expect(within(julieCard).queryAllByRole('button')).toHaveLength(0);
+    for (const btn of within(julieCard).queryAllByRole('button')) {
+      expect(btn).toHaveAttribute('aria-label', 'Lisää reaktio');
+    }
 
     storeJulie.dispose();
     storeLeevi.dispose();
@@ -2978,6 +2982,167 @@ describe('Barbell Buddy PWA (Suomi)', () => {
     await user.click(screen.getByRole('tab', { name: /Asetukset/i }));
     expect(screen.getByText(/Yläkroppa · Ristitalja \(kg \/ puoli\)/i)).toBeInTheDocument();
 
+    store.dispose();
+  });
+
+  it('supports multi-user, multi-emoji reactions on completed sessions, live sessions, and specific exercises', async () => {
+    const user = userEvent.setup();
+    const store = new LocalRealtimeStore({ storageKey: 'test-reactions-feature' });
+    await store.initialize();
+
+    // 1. Completed session by Julie with Penkkipunnerrus and Kyykky
+    const completed = await store.createSession({
+      createdBy: 'lifter-julie',
+      participantIds: ['lifter-julie'],
+      sessionDate: '2026-12-20',
+      now: new Date(2026, 11, 20, 17, 0, 0),
+    });
+    await store.addSet({
+      sessionId: completed.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-bench-press',
+      weightKg: 55,
+      reps: 6,
+      loggedBy: 'lifter-julie',
+    });
+    await store.addSet({
+      sessionId: completed.id,
+      lifterId: 'lifter-julie',
+      exerciseId: 'ex-squat',
+      weightKg: 80,
+      reps: 5,
+      loggedBy: 'lifter-julie',
+    });
+    await store.endSession(completed.id, new Date(2026, 11, 20, 18, 0, 0));
+
+    // Pre-seed reactions from multiple users (Leevi & Tuomas) on the completed session and exercise
+    await store.toggleReaction({
+      sessionId: completed.id,
+      exerciseId: null,
+      lifterId: 'lifter-leevi',
+      emoji: '🔥',
+    });
+    await store.toggleReaction({
+      sessionId: completed.id,
+      exerciseId: null,
+      lifterId: 'lifter-tuomas',
+      emoji: '🔥',
+    });
+    await store.toggleReaction({
+      sessionId: completed.id,
+      exerciseId: 'ex-squat',
+      lifterId: 'lifter-leevi',
+      emoji: '😮',
+    });
+
+    // 2. Active live session by Leevi with Penkkipunnerrus
+    const liveLeevi = await store.createSession({
+      createdBy: 'lifter-leevi',
+      participantIds: ['lifter-leevi'],
+    });
+    await store.addSet({
+      sessionId: liveLeevi.id,
+      lifterId: 'lifter-leevi',
+      exerciseId: 'ex-bench-press',
+      weightKg: 100,
+      reps: 5,
+      loggedBy: 'lifter-leevi',
+    });
+
+    // Render as Joel
+    localStorage.setItem('reactions-user', 'lifter-joel');
+    render(<App store={store} mainUserStorageKey="reactions-user" />);
+
+    // 3. React to Leevi's live session and exercise in LiveWorkoutsSection
+    const liveSection = await screen.findByTestId('live-other-workouts-section');
+    const liveSessionBar = within(liveSection).getByTestId(`session-reactions-${liveLeevi.id}`);
+    await user.click(within(liveSessionBar).getByRole('button', { name: 'Lisää reaktio' }));
+
+    // Verify all 6 required emojis are present in the picker
+    for (const emoji of ['👍', '💪', '🔥', '😮', '😎', '💩']) {
+      expect(
+        within(liveSessionBar).getByRole('button', { name: new RegExp(emoji) }),
+      ).toBeInTheDocument();
+    }
+
+    // Add 💪 and 😎 to Leevi's live session (multiple emojis from same user)
+    await user.click(within(liveSessionBar).getByRole('button', { name: /💪/ }));
+    expect(within(liveSessionBar).getByRole('button', { name: /💪 Hauis \(1\): Joel/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await user.click(within(liveSessionBar).getByRole('button', { name: 'Lisää reaktio' }));
+    await user.click(within(liveSessionBar).getByRole('button', { name: /😎/ }));
+    expect(within(liveSessionBar).getByRole('button', { name: /😎 Siisti \(1\): Joel/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    // React to Leevi's specific exercise (Penkkipunnerrus) in the live session
+    const liveExBar = within(liveSection).getByTestId(
+      `exercise-reactions-${liveLeevi.id}-ex-bench-press`,
+    );
+    await user.click(within(liveExBar).getByRole('button', { name: 'Lisää reaktio' }));
+    await user.click(within(liveExBar).getByRole('button', { name: /💩/ }));
+    expect(within(liveExBar).getByRole('button', { name: /💩 Kakka \(1\): Joel/ })).toBeInTheDocument();
+
+    // 4. Switch to Historia -> verify multi-user 🔥 count (2: Leevi, Tuomas) on Julie's completed session
+    await user.click(screen.getByRole('tab', { name: /Historia/i }));
+    const histSessionBar = await screen.findByTestId(`session-reactions-${completed.id}`);
+    const firePill = within(histSessionBar).getByRole('button', {
+      name: /🔥 Tuli \(2\): Leevi, Tuomas/,
+    });
+    expect(firePill).toHaveAttribute('aria-pressed', 'false');
+
+    // Joel taps the existing 🔥 pill -> count increments to 3 (multi-user aggregation)
+    await user.click(firePill);
+    const updatedFirePill = within(histSessionBar).getByRole('button', {
+      name: /🔥 Tuli \(3\): Leevi, Tuomas, Joel/,
+    });
+    expect(updatedFirePill).toHaveAttribute('aria-pressed', 'true');
+
+    // Joel taps 🔥 again -> removes ONLY Joel's reaction, leaving Leevi & Tuomas intact (count back to 2)
+    await user.click(updatedFirePill);
+    expect(
+      within(histSessionBar).getByRole('button', { name: /🔥 Tuli \(2\): Leevi, Tuomas/ }),
+    ).toHaveAttribute('aria-pressed', 'false');
+
+    // Expand Julie's session and react to Kyykky (joining Leevi's 😮) and add 👍
+    await user.click(screen.getByRole('button', { name: /2026-12-20/i }));
+    const histSquatBar = await screen.findByTestId(`exercise-reactions-${completed.id}-ex-squat`);
+    await user.click(
+      within(histSquatBar).getByRole('button', { name: /😮 Vau \(1\): Leevi/ }),
+    );
+    expect(
+      within(histSquatBar).getByRole('button', { name: /😮 Vau \(2\): Leevi, Joel/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(histSquatBar).getByRole('button', { name: 'Lisää reaktio' }));
+    await user.click(within(histSquatBar).getByRole('button', { name: /👍/ }));
+    expect(
+      within(histSquatBar).getByRole('button', { name: /👍 Peukku \(1\): Joel/ }),
+    ).toBeInTheDocument();
+
+    // 5. Verify persistence across a fresh store instance reading the same localStorage key
+    const reloadedStore = new LocalRealtimeStore({ storageKey: 'test-reactions-feature' });
+    await reloadedStore.initialize();
+    const persisted = reloadedStore.getSnapshot().reactions;
+    expect(
+      persisted.filter(
+        (r) => r.sessionId === completed.id && r.exerciseId === 'ex-squat' && r.emoji === '😮',
+      ),
+    ).toHaveLength(2);
+    expect(
+      persisted.some(
+        (r) =>
+          r.sessionId === completed.id &&
+          r.exerciseId === 'ex-squat' &&
+          r.lifterId === 'lifter-joel' &&
+          r.emoji === '👍',
+      ),
+    ).toBe(true);
+
+    reloadedStore.dispose();
     store.dispose();
   });
 });

@@ -7,7 +7,9 @@ import type {
   ExerciseGroup,
   Lifter,
   StoreSnapshot,
+  ToggleReactionInput,
   UpdateSetPatch,
+  WorkoutReaction,
   WorkoutSession,
   WorkoutSet,
 } from '../types/models';
@@ -22,6 +24,7 @@ import {
   localizeExerciseName,
 } from './finnish';
 import { normalizeAndValidateSet } from './metrics';
+import { isValidReactionEmoji } from './reactions';
 import { STARTER_EXERCISES, STARTER_LIFTERS } from './seedData';
 
 const DEFAULT_STORAGE_KEY = 'bb_local_store_v1';
@@ -32,6 +35,7 @@ interface PersistedLocalData {
   exercises: Exercise[];
   sessions: WorkoutSession[];
   sets: WorkoutSet[];
+  reactions?: WorkoutReaction[];
   migratedV2?: boolean;
   migratedV3?: boolean;
   migratedV4?: boolean;
@@ -50,6 +54,7 @@ function createInitialPersistedData(): PersistedLocalData {
     exercises: STARTER_EXERCISES.map((e) => ({ ...e, deletedAt: null })),
     sessions: [],
     sets: [],
+    reactions: [],
     migratedV2: true,
     migratedV3: true,
     migratedV4: true,
@@ -154,6 +159,11 @@ export class LocalRealtimeStore implements DataStore {
           ? parsed.sessions.map((s) => ({ ...s, deletedAt: s.deletedAt ?? null }))
           : [],
         sets: Array.isArray(parsed.sets) ? parsed.sets : [],
+        reactions: Array.isArray(parsed.reactions)
+          ? parsed.reactions
+              .filter((r) => Boolean(r && isValidReactionEmoji(r.emoji)))
+              .map((r) => ({ ...r, exerciseId: r.exerciseId ?? null }))
+          : [],
         migratedV2,
         migratedV3,
         migratedV4,
@@ -193,11 +203,21 @@ export class LocalRealtimeStore implements DataStore {
       .filter((s) => activeLifterIds.has(s.lifterId) && activeExerciseIds.has(s.exerciseId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 
+    const sortedReactions = (data.reactions ?? [])
+      .filter(
+        (r) =>
+          activeLifterIds.has(r.lifterId) &&
+          (r.exerciseId === null || activeExerciseIds.has(r.exerciseId)) &&
+          isValidReactionEmoji(r.emoji),
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+
     return {
       lifters: [...activeLifters],
       exercises: sortedExercises,
       sessions: sortedSessions,
       sets: sortedSets,
+      reactions: sortedReactions,
       syncStatus: 'synced',
       mode: 'local',
       authRequired: false,
@@ -530,6 +550,55 @@ export class LocalRealtimeStore implements DataStore {
     this.persistAndBroadcast({
       ...data,
       sets: data.sets.filter((s) => s.id !== setId),
+    });
+  }
+
+  async toggleReaction(input: ToggleReactionInput): Promise<void> {
+    if (!isValidReactionEmoji(input.emoji)) {
+      throw new Error('Virheellinen reaktio.');
+    }
+    const data = this.readFromStorage();
+    const session = data.sessions.find((s) => s.id === input.sessionId && !s.deletedAt);
+    if (!session) {
+      throw new Error('Treeniä ei löytynyt.');
+    }
+    if (!data.lifters.some((l) => !l.deletedAt && l.id === input.lifterId)) {
+      throw new Error('Treenaajaa ei löytynyt.');
+    }
+    const exerciseId = input.exerciseId ?? null;
+    if (
+      exerciseId !== null &&
+      !data.exercises.some((e) => !e.deletedAt && e.id === exerciseId)
+    ) {
+      throw new Error('Liikettä ei löytynyt.');
+    }
+
+    const currentReactions = data.reactions ?? [];
+    const existing = currentReactions.find(
+      (r) =>
+        r.sessionId === input.sessionId &&
+        (r.exerciseId ?? null) === exerciseId &&
+        r.lifterId === input.lifterId &&
+        r.emoji === input.emoji,
+    );
+
+    const nextReactions = existing
+      ? currentReactions.filter((r) => r.id !== existing.id)
+      : [
+          ...currentReactions,
+          {
+            id: generateId('rxn'),
+            sessionId: input.sessionId,
+            exerciseId,
+            lifterId: input.lifterId,
+            emoji: input.emoji,
+            createdAt: new Date().toISOString(),
+          },
+        ];
+
+    this.persistAndBroadcast({
+      ...data,
+      reactions: nextReactions,
     });
   }
 

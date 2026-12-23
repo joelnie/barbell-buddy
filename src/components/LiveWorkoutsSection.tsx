@@ -2,22 +2,36 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp, Clock, Dumbbell, Eye } from 'lucide-react';
 import { formatTimeShort } from '../lib/dates';
 import { groupWorkoutSets } from '../lib/exerciseGrouping';
-import type { Exercise, Lifter, WorkoutSession, WorkoutSet } from '../types/models';
+import type {
+  Exercise,
+  Lifter,
+  ReactionEmoji,
+  WorkoutReaction,
+  WorkoutSession,
+  WorkoutSet,
+} from '../types/models';
+import { ReactionBar } from './ReactionBar';
 import { WorkoutSetRow } from './WorkoutSetRow';
 
 export interface LiveWorkoutsSectionProps {
   sessions: WorkoutSession[];
   sets: WorkoutSet[];
+  reactions: WorkoutReaction[];
   lifterMap: Map<string, Lifter>;
   exerciseMap: Map<string, Exercise>;
+  currentLifterId: string | null;
+  onToggleReaction: (sessionId: string, exerciseId: string | null, emoji: ReactionEmoji) => void | Promise<void>;
   defaultExpanded: boolean;
 }
 
 export function LiveWorkoutsSection({
   sessions,
   sets,
+  reactions,
   lifterMap,
   exerciseMap,
+  currentLifterId,
+  onToggleReaction,
   defaultExpanded,
 }: LiveWorkoutsSectionProps) {
   const [isExpanded, setIsExpanded] = useState<boolean>(defaultExpanded);
@@ -124,6 +138,15 @@ export function LiveWorkoutsSection({
                   </span>
                 </div>
 
+                <ReactionBar
+                  sessionId={session.id}
+                  reactions={reactions}
+                  lifterMap={lifterMap}
+                  currentLifterId={currentLifterId}
+                  targetLabel={`käynnissä oleva treeni ${session.sessionDate}`}
+                  onToggle={(emoji) => onToggleReaction(session.id, null, emoji)}
+                />
+
                 {exerciseGroups.length === 0 ? (
                   <div
                     className="flex items-center gap-2 rounded-xl px-3 py-3 text-xs"
@@ -150,6 +173,19 @@ export function LiveWorkoutsSection({
                             <span className="shrink-0 text-xs text-muted">
                               {group.sets.length} {group.sets.length === 1 ? 'sarja' : 'sarjaa'}
                             </span>
+                          </div>
+
+                          <div className="mb-1.5">
+                            <ReactionBar
+                              sessionId={session.id}
+                              exerciseId={group.exerciseId}
+                              reactions={reactions}
+                              lifterMap={lifterMap}
+                              currentLifterId={currentLifterId}
+                              targetLabel={`${ex?.name ?? 'Liike'} (käynnissä oleva treeni)`}
+                              compact
+                              onToggle={(emoji) => onToggleReaction(session.id, group.exerciseId, emoji)}
+                            />
                           </div>
 
                           <div className="divide-y divide-subtle">
